@@ -317,7 +317,38 @@ prefix=$(resolve_prefix "$prefix") || fail 'Could not resolve the install direct
 case "$prefix" in *:*) fail 'Install directory must not contain a colon (PATH separator).' ;; esac
 case "$prefix" in *'
 '*) fail 'Install directory must not contain a newline.' ;; esac
-asset="cfx-${platform}-${arch}.tar.gz"
+# Linux SDKs are built separately for each distribution. Prefer an exact
+# match and fall back to Ubuntu when no matching archive is published.
+if [ "$platform" = linux ] && [ "$dev_mode" -eq 0 ] && [ "$uninstall_mode" -eq 0 ]; then
+  os_release=${CFX_OS_RELEASE_FILE:-/etc/os-release}
+  if [ ! -r "$os_release" ] && [ -z "${CFX_OS_RELEASE_FILE:-}" ]; then
+    os_release=/usr/lib/os-release
+  fi
+  distro=
+  if [ -r "$os_release" ]; then
+    distro=$(awk '
+    /^ID=/ {
+      value = substr($0, 4)
+      sub(/\r$/, "", value)
+      quote = substr(value, 1, 1)
+      if ((quote == "\"" || quote == sprintf("%c", 39)) && substr(value, length(value), 1) == quote)
+        value = substr(value, 2, length(value)-2)
+      print value
+      exit
+    }
+    ' "$os_release")
+  fi
+  case "$distro:$arch" in
+    ubuntu:x86_64 | ubuntu:arm64 | debian:x86_64 | fedora:x86_64) sdk_distro=$distro ;;
+    *)
+      sdk_distro=ubuntu
+      warn "No matching SDK for ${distro:-unknown} / $arch; using the Ubuntu archive. Compatibility may vary."
+      ;;
+  esac
+  asset="cfx-${sdk_distro}-${arch}.tar.gz"
+else
+  asset="cfx-${platform}-${arch}.tar.gz"
+fi
 url="https://github.com/nathansandev/cfx/releases/latest/download/$asset"
 env_file="$prefix/share/cfx/env.sh"
 shell_name=${SHELL:-sh}

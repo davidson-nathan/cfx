@@ -15,16 +15,10 @@ platform and processor architecture.
 | Windows x64 | `cfx-windows-x86_64.zip` | `win32-x64.vsix` |
 
 Download files from [GitHub Releases](https://github.com/nathansandev/cfx/releases).
-Choose the SDK archive built for your Linux distribution. Each Linux SDK archive
-contains `cfxq` and the C and C++ static libraries built in that distribution's
-userspace. Linux VS Code extensions are selected by processor architecture and
-shared across Ubuntu, Debian, and Fedora: use `linux-x64.vsix` for x64 or
-`linux-arm64.vsix` for ARM64. The extension bundles a CGO-disabled `cfxq`, so
-it does not need a separate distro build.
-For C and C++, follow the [SDK installation guide](../README.md#install). The
-SDK installer registers the `.cfx` file icon. On Linux, a custom install prefix
-may need its `share` directory added to `XDG_DATA_DIRS`. CFX does not become the
-default `.cfx` application on Windows or macOS.
+The Linux installer selects the matching archive or defaults to Ubuntu when
+no match exists. Compatibility may vary.
+
+For installation, see the [SDK guide](../README.md#install).
 
 Install Python wheels with `python -m pip install ./FILE.whl`, using the wheel
 for your platform. Linux wheels are built on Ubuntu 24.04 and do not guarantee
