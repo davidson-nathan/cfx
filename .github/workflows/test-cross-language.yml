@@ -44,6 +44,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Test VS Code editing providers
+        run: npm --prefix editors/vscode test
+
       - name: Install JavaScript dev dependencies
         run: npm --prefix bindings/javascript ci --ignore-scripts
 

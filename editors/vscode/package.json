@@ -26,6 +26,11 @@
     "syntax"
   ],
   "contributes": {
+    "configurationDefaults": {
+      "[cfx]": {
+        "editor.wordBasedSuggestions": "off"
+      }
+    },
     "commands": [
       {
         "command": "cfx.validate",
@@ -51,8 +56,8 @@
         ],
         "configuration": "./language-configuration.json",
         "icon": {
-          "light": "../../icons/256px/cfx-file.png",
-          "dark": "../../icons/256px/cfx-file.png"
+          "light": "./icons/cfx-light-tab.png",
+          "dark": "./icons/cfx-dark-tab.png"
         }
       }
     ],
@@ -85,6 +90,8 @@
     "@vscode/vsce": "4.1.1"
   },
   "scripts": {
+    "test": "node --test test/editing.test.js test/validation.test.js",
+    "test:host": "node test/run-host.js",
     "package": "node package.mjs"
   },
   "icon": "../../icons/cfx-dark-background.png"

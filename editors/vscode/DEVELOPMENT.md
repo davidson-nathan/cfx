@@ -1,56 +1,81 @@
-# Developing the CFX extension
+# Developing the CFX VS Code extension
 
 ## Run locally
 
-From the repository root, open an Extension Development Host with:
+Use Node.js 22+, Go 1.21+, and VS Code. Open an Extension Development Host
+from the repository root with the `code` CLI.
 
 ```sh
 code --extensionDevelopmentPath="$PWD/editors/vscode"
 ```
 
-Open a `.cfx` file in the new window. Reload that window after changing the
-manifest, grammar, extension code, language configuration, or snippets.
+Open a `.cfx` file in the new window. Reload the window after changing the
+extension code, manifest, grammar, language configuration, or snippets.
 
-## Package
+The development checkout has no bundled `cfxq`. To test validation, build it
+from the repository root and set `cfx.executable` in VS Code User Settings
+to the absolute path of the resulting executable.
 
-Packaging requires Node.js, npm, Git, Go 1.21+ and a POSIX shell.
-From this directory, use the locked packaging tool.
+```sh
+go build -o build/cfxq ./cfxq
+```
+
+On Windows, use `build/cfxq.exe` for the output path.
+
+## Test
+
+Run the unit tests and Go parser equivalence checks from `editors/vscode`.
+
+```sh
+npm test
+```
+
+To run the extension-host smoke tests, make the VS Code `code` CLI available
+on PATH and run the following from the same directory.
+
+```sh
+npm run test:host
+```
+
+The runner builds a temporary `cfxq` and opens an isolated VS Code profile.
+Set `CFX_VSCODE_BIN` to use another VS Code executable. On headless Linux,
+run `xvfb-run -a npm run test:host`.
+
+## Package and verify
+
+From `editors/vscode`, install the locked packaging dependencies and build
+a VSIX. Packaging also requires Git and a POSIX shell available as `sh`.
 
 ```sh
 npm ci --ignore-scripts
 npm run package
 ```
 
-The command builds the host platform's `cfxq`, then creates a VSIX under
-`../../build/packages/vscode/<target>/`. The target is selected from the
-host by default. For local development, Go can cross-compile the bundled CLI
-by passing `--target`, for example `npm run package -- --target win32-x64`.
-The other targets are `linux-x64`, `linux-arm64`, `darwin-x64`, and
-`darwin-arm64`. Official release VSIX files are built and verified on matching
-Linux, macOS, and Windows GitHub runners. Linux VSIX packages are shared across
-Debian, Fedora, and other glibc-based distributions with the same CPU
-architecture. The matching CLI is included inside each VSIX, so validation
-works without a separate `cfxq` installation. Install a local package in VS Code with
-**Extensions: Install from VSIX...**.
+The default target is the host platform. To build for another supported target,
+pass `--target`, for example `npm run package -- --target win32-x64`.
+Supported targets are `linux-x64`, `linux-arm64`, `darwin-x64`,
+`darwin-arm64`, and `win32-x64`. The package includes the target's `cfxq`.
+When building on the matching host, the script also checks the bundled CLI.
 
-Release builds use the same output tree:
+The VS Code build paths, relative to the repository root, are
 
 ```text
 build/
 ├── packages/
-│   ├── npm/                 # JavaScript package tarball
-│   ├── sdk/                 # C and C++ SDK archives
-│   └── vscode/<target>/     # Platform-specific VSIX files
-├── staging/
-│   ├── npm/                 # Temporary npm package assembly
-│   ├── sdk/                 # Temporary C/C++ SDK assembly
-│   └── vscode/              # Isolated extension builds
-├── python/wheels/           # Python wheel builds
-└── node/modules/<target>/   # Native JavaScript modules
+│   └── vscode/
+│       └── <target>/
+│           └── cfx-<version>-<target>.vsix
+└── staging/
+    └── vscode/
+        └── <target>-<temporary-suffix>/  # Removed after packaging
 ```
 
-The C and C++ compiler workspaces stay under `build/c/` and `build/cpp/`.
+To smoke-test an installed VSIX, pass its absolute path from
+`editors/vscode`.
 
-The package version is resolved from the repository's nearest Git release tag.
-Local builds use the matching development version, including the commit ID and
-dirty state.
+```sh
+npm run test:host -- --vsix /absolute/path/to/extension.vsix
+```
+
+The package version is derived from the repository's Git release tags.
+Local development versions include the commit ID and dirty state.

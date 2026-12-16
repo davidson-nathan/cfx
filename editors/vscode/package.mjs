@@ -1,5 +1,5 @@
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -35,20 +35,21 @@ const staging = resolve(root, "build/staging/vscode");
 mkdirSync(staging, { recursive: true });
 const stage = mkdtempSync(resolve(staging, target + "-"));
 try {
-  for (const entry of [".vscodeignore", "README.md", "CHANGELOG.md", "LICENSE", "extension.js", "editing.js",
+  for (const entry of [".vscodeignore", "README.md", "CHANGELOG.md", "LICENSE", "extension.js", "editing.js", "completions.js", "validation.js", "history.js",
     "language-configuration.json", "snippets", "syntaxes"]) {
     cpSync(resolve(editor, entry), resolve(stage, entry), { recursive: true });
   }
   mkdirSync(resolve(stage, "icons"), { recursive: true });
   cpSync(resolve(root, "icons/cfx-dark-background.png"), resolve(stage, "icons/cfx-dark-background.png"));
-  cpSync(resolve(root, "icons/256px/cfx-file.png"), resolve(stage, "icons/cfx-file.png"));
+  cpSync(resolve(editor, "icons/cfx-light-tab.png"), resolve(stage, "icons/cfx-light-tab.png"));
+  cpSync(resolve(editor, "icons/cfx-dark-tab.png"), resolve(stage, "icons/cfx-dark-tab.png"));
   const manifest = JSON.parse(readFileSync(resolve(editor, "package.json"), "utf8"));
   manifest.version = version;
   manifest.icon = "./icons/cfx-dark-background.png";
   const cfxLanguage = manifest.contributes.languages.find(({ id }) => id === "cfx");
   cfxLanguage.icon = {
-    light: "./icons/cfx-file.png",
-    dark: "./icons/cfx-file.png",
+    light: "./icons/cfx-light-tab.png",
+    dark: "./icons/cfx-dark-tab.png",
   };
   delete manifest.scripts;
   delete manifest.devDependencies;
@@ -62,6 +63,17 @@ try {
     env: { ...versionEnv, CGO_ENABLED: "0", GOOS: platform.goos, GOARCH: platform.goarch },
   });
   chmodSync(binary, 0o755);
+  // Release builds run on matching hosts, where the bundled CLI can be exercised.
+  if (target === `${process.platform}-${process.arch}`) {
+    for (const [input, status] of [["port:int=8080", 0], ["a=1\na=2", 1], ['port:int="bad"', 1]]) {
+      const result = spawnSync(binary, ["--mode", "cfx", "empty", "-"], {
+        input, encoding: "utf8", timeout: 15000,
+      });
+      if (result.status !== status || (status && !/^cfxq: \d+:\d+: /.test(result.stderr))) {
+        throw new Error(`Bundled cfxq failed validation: ${result.error || result.stderr}`);
+      }
+    }
+  }
   const vsce = resolve(editor, "node_modules/@vscode/vsce/vsce");
   execFileSync(process.execPath, [vsce, "package", "--no-dependencies", "--target", target, "--out", output], {
     cwd: stage, stdio: "inherit", env: versionEnv,

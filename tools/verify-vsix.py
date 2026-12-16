@@ -23,10 +23,12 @@ with ZipFile(vsix) as package:
         raise ValueError("Unexpected extension identity")
     if sys.platform != "win32" and not (package.getinfo("extension/" + binary).external_attr >> 16) & 0o100:
         raise ValueError("Bundled cfxq is missing execute permission")
+    if any(name.startswith("extension/test/") for name in package.namelist()):
+        raise ValueError("VSIX contains test files")
     package.extractall(output)
 
 language = manifest["contributes"]["languages"][0]
-for path in [manifest["main"], "editing.js", manifest["icon"], *language["icon"].values(),
+for path in [manifest["main"], "editing.js", "completions.js", "validation.js", "history.js", manifest["icon"], *language["icon"].values(),
              language["configuration"], manifest["contributes"]["grammars"][0]["path"],
              manifest["contributes"]["snippets"][0]["path"]]:
     if not (root / path).is_file():

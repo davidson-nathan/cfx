@@ -50,8 +50,18 @@ to suggest `host` and `weight` for the new upstream. Each entry has its own keys
 | After `port:` | Type assertions such as `int`, `float`, and `number` |
 | After `enabled:bool =` | `true` and `false` |
 
-CFX remembers section and field names from saved files in the current workspace.
-String suggestions come from the same key in the open document.
+Type a key prefix such as `va` to suggest `value` from anywhere in the open
+document. Keys in the current section appear first. Already assigned keys are
+hidden on an empty line but remain available when you type their prefix.
+
+After `value = "`, type a prefix such as `las` to suggest `"last"` from
+the open document. Strings from the same key and section appear first. Use
+**Ctrl+Space** if suggestions do not open automatically. Comments and multiline
+string bodies do not offer suggestions.
+
+CFX remembers bounded lists of section and field names from saved files in each
+workspace folder. Values are never saved to completion history. Quoted keys and
+dotted paths are supported where the editing context can be determined.
 
 ## Validation and formatting
 
@@ -65,9 +75,17 @@ matching package for your platform. Linux packages are shared by Debian,
 Fedora, and other glibc-based distributions. To use another installation, set
 `cfx.executable` to its full path in **User Settings**.
 
-Run **Format Document** to normalize spacing around assignments. The formatter
-preserves multiline string content, line endings, and whether the file ends
-with a newline. Formatting and completions work without `cfxq`.
+Validation also runs on unsaved and untitled CFX documents. Changes clear old
+diagnostics immediately and validation resumes after a short delay. If the
+executable is unavailable or times out, manual validation reports the problem.
+Automatic validation stays quiet until the executable works again.
+
+Run **Format Document** to normalize spacing around single-line assignments,
+such as `port:int=8080` becoming `port:int = 8080`. The formatter preserves
+comments, multiline content, line endings, and whether the file ends with a
+newline. It skips ambiguous or incomplete constructs. Formatting and completions
+work without `cfxq`. The extension uses lightweight editing hints and does not
+provide schema validation, cross-file navigation, or a language server.
 
 ## Snippets
 
