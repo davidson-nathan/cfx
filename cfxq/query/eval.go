@@ -42,6 +42,19 @@ func (p *Program) Evaluate(input Value) ([]Value, error) {
 	return out, nil
 }
 
+// IsIdentity reports whether the program directly returns its input unchanged.
+// Only this form can safely retain input declaration metadata.
+func (p *Program) IsIdentity() bool {
+	if p == nil {
+		return false
+	}
+	n := p.root
+	for n != nil && n.kind == nGroup {
+		n = n.children[0]
+	}
+	return n != nil && (n.kind == nIdentity || (n.kind == nPath && len(n.steps) == 0))
+}
+
 // CheckNestedPaths enforces the mode query contract for multi-step paths such
 // as .section.key. When allowed is false, any path with more than one step is
 // rejected before evaluation. Single-step paths (., .key, .["key"]) remain valid.
@@ -417,6 +430,9 @@ func (e *evaluator) add(n *node, a, b Value) (Value, error) {
 		}
 		return Value{Kind: ArrayKind, Array: append(append([]Value{}, a.Array...), b.Array...)}, nil
 	case ObjectKind:
+		if err := e.visit(n, len(a.Object)+len(b.Object)); err != nil {
+			return Value{}, err
+		}
 		out := make(map[string]Value, len(a.Object)+len(b.Object))
 		for k, v := range a.Object {
 			out[k] = v
@@ -428,6 +444,65 @@ func (e *evaluator) add(n *node, a, b Value) (Value, error) {
 	}
 	return Value{}, e.failure(n, "evaluation", "addition is not defined for this kind")
 }
+
+// sumArray avoids repeatedly copying growing strings, arrays and objects.
+func (e *evaluator) sumArray(n *node, values []Value) (Value, error) {
+	if len(values) == 0 {
+		return Null(), nil
+	}
+	switch values[0].Kind {
+	case StringKind:
+		var b strings.Builder
+		remaining := e.limits.StringBytes - e.stringBytes
+		for _, v := range values {
+			if v.Kind != StringKind {
+				return Value{}, e.failure(n, "evaluation", "addition requires values of the same kind")
+			}
+			if int64(b.Len())+int64(len(v.String)) > remaining {
+				return Value{}, e.failure(n, "evaluation", "string byte limit exceeded")
+			}
+			b.WriteString(v.String)
+		}
+		return String(b.String()), nil
+	case ArrayKind:
+		var out []Value
+		for _, v := range values {
+			if v.Kind != ArrayKind {
+				return Value{}, e.failure(n, "evaluation", "addition requires values of the same kind")
+			}
+			if err := e.visit(n, len(v.Array)); err != nil {
+				return Value{}, err
+			}
+			out = append(out, v.Array...)
+		}
+		return Array(out...), nil
+	case ObjectKind:
+		out := make(map[string]Value)
+		for _, v := range values {
+			if v.Kind != ObjectKind {
+				return Value{}, e.failure(n, "evaluation", "addition requires values of the same kind")
+			}
+			if err := e.visit(n, len(v.Object)); err != nil {
+				return Value{}, err
+			}
+			for k, child := range v.Object {
+				out[k] = child
+			}
+		}
+		return Object(out), nil
+	default:
+		v := values[0]
+		for _, next := range values[1:] {
+			var err error
+			v, err = e.add(n, v, next)
+			if err != nil {
+				return Value{}, err
+			}
+		}
+		return v, nil
+	}
+}
+
 func exactFloatInteger(n int64) bool {
 	f := float64(n)
 	return new(big.Rat).SetInt64(n).Cmp(new(big.Rat).SetFloat64(f)) == 0
@@ -557,19 +632,14 @@ func (e *evaluator) builtin(n *node, in Value) ([]Value, error) {
 		if in.Kind != ArrayKind {
 			return nil, e.failure(n, "evaluation", "add requires an array")
 		}
-		if len(in.Array) == 0 {
-			out = []Value{Null()}
-		} else {
-			v := in.Array[0]
-			for _, next := range in.Array[1:] {
-				var err error
-				v, err = e.add(n, v, next)
-				if err != nil {
-					return nil, err
-				}
-			}
-			out = []Value{v}
+		if err := e.visit(n, len(in.Array)); err != nil {
+			return nil, err
 		}
+		v, err := e.sumArray(n, in.Array)
+		if err != nil {
+			return nil, err
+		}
+		out = []Value{v}
 	}
 	for _, v := range out {
 		if err := e.tickResult(n, v); err != nil {

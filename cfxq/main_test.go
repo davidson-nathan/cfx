@@ -291,3 +291,40 @@ func FuzzCLIFlagCombinations(f *testing.F) {
 		_ = run(args, strings.NewReader(inputText), &stdout, &stderr)
 	})
 }
+
+func TestIdentityRetainsCfxAssertions(t *testing.T) {
+	for _, q := range []string{".", "((.))"} {
+		var stdout, stderr bytes.Buffer
+		status := run([]string{"--mode", "cfx", q}, strings.NewReader("port:int = 8080\n"), &stdout, &stderr)
+		if status != 0 || stdout.String() != "port:int = 8080\n" || stderr.Len() != 0 {
+			t.Errorf("%s: status=%d stdout=%q stderr=%q", q, status, stdout.String(), stderr.String())
+		}
+	}
+	var stdout, stderr bytes.Buffer
+	status := run([]string{"--mode", "cfx", "{port: .port}"}, strings.NewReader("port:int = 8080\n"), &stdout, &stderr)
+	if status != 0 || stdout.String() != "port = 8080\n" {
+		t.Fatalf("constructed output: %d %q %q", status, stdout.String(), stderr.String())
+	}
+}
+
+func TestIdentityRetainsNestedAssertions(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	input := "[server]\nport:int = 8080\n"
+	status := run([]string{"--mode", "cfx", "."}, strings.NewReader(input), &stdout, &stderr)
+	if status != 0 || stderr.Len() != 0 {
+		t.Fatalf("status=%d stderr=%q", status, stderr.String())
+	}
+	doc, err := config.ParseString(stdout.String(), config.ModeCfx, config.Limits{})
+	if err != nil || doc.Assertions["server.port"] != "int" {
+		t.Fatalf("output=%q document=%#v err=%v", stdout.String(), doc, err)
+	}
+}
+
+func TestGuideFilterExample(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	input := "items = [{name = \"a\", active = true}, {name = \"b\", active = false}]\n"
+	status := run([]string{"--mode", "cfx", `{names: ([.items[] | select(.active) | .name])}`}, strings.NewReader(input), &stdout, &stderr)
+	if status != 0 || stdout.String() != "names = [\"a\"]\n" || stderr.Len() != 0 {
+		t.Fatalf("status=%d stdout=%q stderr=%q", status, stdout.String(), stderr.String())
+	}
+}

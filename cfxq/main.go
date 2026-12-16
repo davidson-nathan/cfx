@@ -121,6 +121,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 
 	var input query.Value
+	var assertions map[string]string
 	if opts.nullInput {
 		input = query.Null()
 	} else if config.IsStdinPath(opts.path) {
@@ -135,6 +136,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return 1
 		}
 		input = doc.QueryRoot()
+		if program.IsIdentity() && format == config.OutputCfx {
+			assertions = doc.Assertions
+		}
 	} else {
 		file, openErr := os.Open(opts.path)
 		if openErr != nil {
@@ -157,6 +161,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return 1
 		}
 		input = doc.QueryRoot()
+		if program.IsIdentity() && format == config.OutputCfx {
+			assertions = doc.Assertions
+		}
 	}
 
 	results, err := program.Evaluate(input)
@@ -167,7 +174,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	var output bytes.Buffer
 	maxOutput := opts.limits.OutputBytes
 	for i, result := range results {
-		encoded, err := config.EncodeCanonical(result, format, nil, configLimits(opts.limits), i)
+		encoded, err := config.EncodeCanonical(result, format, assertions, configLimits(opts.limits), i)
 		if err != nil {
 			fmt.Fprintln(stderr, err)
 			return 1

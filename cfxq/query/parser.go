@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 type Span struct{ Start, End, Line, Column int }
@@ -195,6 +196,7 @@ type token struct {
 type parser struct {
 	src               string
 	tokens            []token
+	positions         map[int]Span
 	pos, nodes, depth int
 	limits            Limits
 }
@@ -208,7 +210,7 @@ func Parse(src string, limits Limits) (*Program, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &parser{src: src, tokens: ts, limits: l}
+	p := &parser{src: src, tokens: ts, limits: l, positions: tokenPositions(src, ts)}
 	root, err := p.parseComma()
 	if err != nil {
 		return nil, err
@@ -312,15 +314,44 @@ func lex(src string) ([]token, error) {
 func isDigit(c byte) bool      { return c >= '0' && c <= '9' }
 func isIdentStart(c byte) bool { return c == '_' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' }
 func isIdent(c byte) bool      { return isIdentStart(c) || isDigit(c) }
+
+// tokenPositions scans the source once. Parser spans always start at a token.
+func tokenPositions(src string, tokens []token) map[int]Span {
+	positions := make(map[int]Span, len(tokens))
+	line, col, offset := 1, 1, 0
+	for _, t := range tokens {
+		for _, r := range src[offset:t.start] {
+			if r == '\n' {
+				line++
+				col = 1
+			} else {
+				col++
+			}
+		}
+		positions[t.start] = Span{Start: t.start, Line: line, Column: col}
+		offset = t.start
+	}
+	return positions
+}
+
+func (p *parser) span(start, end int) Span {
+	span := p.positions[start]
+	span.End = end
+	return span
+}
+
+// positionSpan is used for errors outside the parser and counts Unicode scalars.
 func positionSpan(s string, start, end int) Span {
 	line, col := 1, 1
-	for i := 0; i < start && i < len(s); i++ {
-		if s[i] == '\n' {
+	for i := 0; i < start && i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if r == '\n' {
 			line++
 			col = 1
 		} else {
 			col++
 		}
+		i += size
 	}
 	return Span{start, end, line, col}
 }
@@ -340,7 +371,7 @@ func (p *parser) accept(text string) (token, bool) {
 	return token{}, false
 }
 func (p *parser) fail(t token, msg string) error {
-	return &Error{Kind: "parse", Message: msg, Span: positionSpan(p.src, t.start, t.end)}
+	return &Error{Kind: "parse", Message: msg, Span: p.span(t.start, t.end)}
 }
 func (p *parser) make(n node) (*node, error) {
 	p.nodes++
@@ -434,11 +465,11 @@ func (p *parser) parsePrimary() (*node, error) {
 	p.depth++
 	defer func() { p.depth-- }()
 	if int64(p.depth) > p.limits.CallDepth {
-		return nil, &Error{Kind: "parse", Message: "call depth limit exceeded", Span: positionSpan(p.src, p.peek().start, p.peek().end)}
+		return nil, &Error{Kind: "parse", Message: "call depth limit exceeded", Span: p.span(p.peek().start, p.peek().end)}
 	}
 	t := p.take()
 	if t.text == "." {
-		n := node{kind: nPath, span: positionSpan(p.src, t.start, t.end)}
+		n := node{kind: nPath, span: p.span(t.start, t.end)}
 		for {
 			if len(n.steps) == 0 && p.peek().kind == "ident" {
 				id := p.take()
@@ -503,10 +534,10 @@ func (p *parser) parsePrimary() (*node, error) {
 		if !ok {
 			return nil, p.fail(p.peek(), "expected )")
 		}
-		return p.make(node{kind: nGroup, span: positionSpan(p.src, t.start, end.end), children: []*node{inner}})
+		return p.make(node{kind: nGroup, span: p.span(t.start, end.end), children: []*node{inner}})
 	}
 	if t.text == "[" {
-		n := node{kind: nArray, span: positionSpan(p.src, t.start, t.end)}
+		n := node{kind: nArray, span: p.span(t.start, t.end)}
 		if _, ok := p.accept("]"); !ok {
 			for {
 				child, e := p.parsePipe()
@@ -527,7 +558,7 @@ func (p *parser) parsePrimary() (*node, error) {
 		return p.make(n)
 	}
 	if t.text == "{" {
-		n := node{kind: nObject, span: positionSpan(p.src, t.start, t.end)}
+		n := node{kind: nObject, span: p.span(t.start, t.end)}
 		if _, ok := p.accept("}"); !ok {
 			for {
 				key := p.take()
@@ -549,7 +580,7 @@ func (p *parser) parsePrimary() (*node, error) {
 					if key.kind != "ident" {
 						return nil, p.fail(key, "string object member requires a value")
 					}
-					expr, e := p.make(node{kind: nPath, span: positionSpan(p.src, key.start, key.end), steps: []pathStep{{kind: 'k', key: name}}})
+					expr, e := p.make(node{kind: nPath, span: p.span(key.start, key.end), steps: []pathStep{{kind: 'k', key: name}}})
 					if e != nil {
 						return nil, e
 					}
@@ -575,33 +606,33 @@ func (p *parser) parsePrimary() (*node, error) {
 		if e != nil {
 			return nil, p.fail(t, e.Error())
 		}
-		return p.make(node{kind: nLiteral, value: v, span: positionSpan(p.src, t.start, t.end)})
+		return p.make(node{kind: nLiteral, value: v, span: p.span(t.start, t.end)})
 	}
 	if t.kind == "string" {
 		var s string
 		_ = json.Unmarshal([]byte(t.text), &s)
-		return p.make(node{kind: nLiteral, value: String(s), span: positionSpan(p.src, t.start, t.end)})
+		return p.make(node{kind: nLiteral, value: String(s), span: p.span(t.start, t.end)})
 	}
 	if t.kind == "ident" {
 		switch t.text {
 		case "null":
-			return p.make(node{kind: nLiteral, value: Null(), span: positionSpan(p.src, t.start, t.end)})
+			return p.make(node{kind: nLiteral, value: Null(), span: p.span(t.start, t.end)})
 		case "true":
-			return p.make(node{kind: nLiteral, value: Boolean(true), span: positionSpan(p.src, t.start, t.end)})
+			return p.make(node{kind: nLiteral, value: Boolean(true), span: p.span(t.start, t.end)})
 		case "false":
-			return p.make(node{kind: nLiteral, value: Boolean(false), span: positionSpan(p.src, t.start, t.end)})
+			return p.make(node{kind: nLiteral, value: Boolean(false), span: p.span(t.start, t.end)})
 		}
 		if t.text == "keys" || t.text == "length" || t.text == "type" || t.text == "tostring" || t.text == "tonumber" || t.text == "sort" || t.text == "unique" || t.text == "add" || t.text == "reverse" || t.text == "empty" {
 			if p.peek().text == "(" {
 				return nil, p.fail(p.peek(), "zero-arity builtin must not use parentheses")
 			}
-			return p.make(node{kind: nBuiltin, name: t.text, span: positionSpan(p.src, t.start, t.end)})
+			return p.make(node{kind: nBuiltin, name: t.text, span: p.span(t.start, t.end)})
 		}
 		if _, ok := p.accept("("); ok {
 			if t.text != "select" && t.text != "map" && t.text != "has" && t.text != "sort_by" {
 				return nil, p.fail(t, "unsupported function "+t.text)
 			}
-			n := node{kind: nCall, name: t.text, span: positionSpan(p.src, t.start, t.end)}
+			n := node{kind: nCall, name: t.text, span: p.span(t.start, t.end)}
 			if _, ok := p.accept(")"); !ok {
 				for {
 					arg, e := p.parsePipe()

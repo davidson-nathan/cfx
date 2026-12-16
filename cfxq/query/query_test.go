@@ -2,6 +2,7 @@ package query
 
 import (
 	"math"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -414,5 +415,71 @@ func fuzzValue(data []byte, depth int) Value {
 			object[string([]byte{rest[i]})] = fuzzValue(rest[i+1:i+2], depth+1)
 		}
 		return Object(object)
+	}
+}
+
+func TestUnicodePositions(t *testing.T) {
+	for _, tc := range []struct {
+		src                  string
+		line, column, offset int
+	}{
+		{`"é" @`, 1, 5, 5},
+		{"\"🙂\"\n  @", 2, 3, 9},
+	} {
+		_, err := Parse(tc.src, Limits{})
+		e, ok := err.(*Error)
+		if !ok || e.Span.Line != tc.line || e.Span.Column != tc.column || e.Span.Start != tc.offset {
+			t.Errorf("Parse(%q) = %v, want line %d column %d byte %d", tc.src, err, tc.line, tc.column, tc.offset)
+		}
+	}
+	_, err := Parse(`"é" |`, Limits{})
+	e, ok := err.(*Error)
+	if !ok || e.Span.Column != 6 {
+		t.Fatalf("parser span = %v", err)
+	}
+}
+
+func TestAddChargesVisitsAndPreservesKinds(t *testing.T) {
+	if _, err := Evaluate("add", Array(Integer(1), Integer(2), Integer(3)), Limits{VisitedElements: 1}); err == nil {
+		t.Fatal("add did not charge visited elements")
+	}
+	for _, tc := range []struct{ in, want Value }{
+		{Array(String("a"), String("b"), String("c")), String("abc")},
+		{Array(Array(Integer(1)), Array(Integer(2))), Array(Integer(1), Integer(2))},
+		{Array(Object(map[string]Value{"a": Integer(1)}), Object(map[string]Value{"a": Integer(2)})), Object(map[string]Value{"a": Integer(2)})},
+	} {
+		got, err := Evaluate("add", tc.in, Limits{})
+		if err != nil || len(got) != 1 || !Equal(got[0], tc.want) {
+			t.Errorf("add = %#v, %v", got, err)
+		}
+	}
+	if _, err := Evaluate("add", Array(String("a"), Integer(2)), Limits{}); err == nil {
+		t.Fatal("mixed addition accepted")
+	}
+}
+
+func TestIdentityDetection(t *testing.T) {
+	for _, tc := range []struct {
+		src  string
+		want bool
+	}{{".", true}, {"((.))", true}, {". | .", false}, {".a", false}, {"{}", false}} {
+		p, err := Parse(tc.src, Limits{})
+		if err != nil || p.IsIdentity() != tc.want {
+			t.Errorf("%s: %v", tc.src, err)
+		}
+	}
+}
+
+func BenchmarkParseManyExpressions(b *testing.B) {
+	for _, n := range []int{1000, 10000} {
+		b.Run(strconv.Itoa(n), func(b *testing.B) {
+			src := strings.Repeat("empty,", n-1) + "empty"
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, err := Parse(src, Limits{}); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }

@@ -86,11 +86,57 @@ parentheses.
 The language does not provide variables, assignment, update operators,
 conditionals, or arbitrary functions.
 
+### Built-in behavior
+
+| Built-in | Behavior |
+| --- | --- |
+| `keys` | Returns sorted object keys or integer array indexes. |
+| `length` | Counts Unicode scalars in a string, or elements or members in an array or object. |
+| `type` | Returns `null`, `boolean`, `number`, `string`, `array`, or `object` as a string. |
+| `tostring` | Converts a value to text. Arrays and objects use compact JSON-style text. |
+| `tonumber` | Parses a numeric string as a signed 64-bit integer or finite binary64 float. |
+| `sort`, `unique` | Sort an array, or sort and remove equal values. |
+| `reverse` | Reverses an array or the Unicode scalars of a string. |
+| `add` | Combines array elements of the same kind. Empty arrays produce null. |
+| `empty` | Produces no results. |
+| `map(expr)` | Evaluates `expr` on each array element and collects its results. |
+| `select(expr)` | Emits the input for each truthy result of `expr`. Only false and null are falsy. |
+| `has(expr)` | Checks an object for a string key or an array for a nonnegative integer index. |
+| `sort_by(expr)` | Stably sorts an array by the single value produced for each element. |
+
+Numbers, strings, arrays, and objects support addition with values of the same
+kind. Object addition keeps the right-hand value for duplicate keys. Numeric
+overflow and inexact integer-to-float conversion in mixed addition fail.
+Comparison orders kinds as null, Boolean, number, string, array, then object.
+
+For example, this query filters an array of tables and returns one table.
+
+```sh
+printf '%s\n' 'items = [{name = "a", active = true}, {name = "b", active = false}]' |
+  cfxq --mode cfx '{names: ([.items[] | select(.active) | .name])}'
+# stdout:
+# names = ["a"]
+```
+
+Resource counters include intermediate results and strings. Array iteration,
+`keys`, `sort`, `unique`, `reverse`, `map`, `sort_by`, and `add` charge visited
+elements where they traverse collections. Combining nested arrays
+or objects with `add` also charges their members. A limit violation reports an
+error and produces no configuration output.
+
+Query diagnostics report a zero-based byte offset and one-based line and
+Unicode-scalar column. For example, `"é" @` reports byte 5, column 5.
+
 ## Output and exit status
 
 `cfxq` writes canonical CONF, INI, or CFX. It omits comments and uses standard
 whitespace, ordering, quoting, and number formatting. It leaves input files
 untouched.
+
+A direct identity query (`.`, including parentheses) retains CFX type
+assertions when writing CFX. Constructed or transformed results do not carry
+assertions. Conversion to CONF or INI also omits CFX assertions. Comments and
+source formatting are omitted for every query.
 
 Each result is encoded separately as a configuration document. For CONF or INI
 output, shape the result as string assignments with at most one level of
