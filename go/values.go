@@ -1,6 +1,7 @@
 package cfx
 
 import (
+	"fmt"
 	"maps"
 	"math"
 )
@@ -346,4 +347,22 @@ func ConfigEqual(a, b *Config) bool {
 // Equal reports semantic equality of two snapshots.
 func (d *Config) Equal(other *Config) bool {
 	return ConfigEqual(d, other)
+}
+
+// ParseAssertionPath decodes a canonical assertion path into string keys and
+// integer indexes. Quoted keys retain their decoded spelling.
+func ParseAssertionPath(path string) ([]any, error) {
+	parts, ok := parseAssertionPath(path)
+	if !ok {
+		return nil, fmt.Errorf("invalid assertion path %q", path)
+	}
+	result := make([]any, 0, len(parts))
+	for _, part := range parts {
+		if index, ok := pathIndexComponent(part); ok {
+			result = append(result, index)
+		} else {
+			result = append(result, part)
+		}
+	}
+	return result, nil
 }

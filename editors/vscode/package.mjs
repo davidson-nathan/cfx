@@ -1,4 +1,4 @@
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,10 +35,12 @@ const staging = resolve(root, "build/staging/vscode");
 mkdirSync(staging, { recursive: true });
 const stage = mkdtempSync(resolve(staging, target + "-"));
 try {
-  for (const entry of [".vscodeignore", "README.md", "CHANGELOG.md", "LICENSE", "extension.js", "editing.js", "completions.js", "validation.js", "history.js",
+  for (const entry of [".vscodeignore", "README.md", "LICENSE", "extension.js", "editing.js", "completions.js", "validation.js", "history.js",
     "language-configuration.json", "snippets", "syntaxes"]) {
     cpSync(resolve(editor, entry), resolve(stage, entry), { recursive: true });
   }
+  const changelog = resolve(root, "CHANGELOG.md");
+  if (existsSync(changelog)) cpSync(changelog, resolve(stage, "CHANGELOG.md"));
   mkdirSync(resolve(stage, "icons"), { recursive: true });
   cpSync(resolve(root, "icons/cfx-dark-background.png"), resolve(stage, "icons/cfx-dark-background.png"));
   cpSync(resolve(editor, "icons/cfx-light-tab.png"), resolve(stage, "icons/cfx-light-tab.png"));

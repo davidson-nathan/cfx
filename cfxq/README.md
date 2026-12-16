@@ -278,3 +278,46 @@ Use `cfxq -- fmt` to pass an ambiguous query argument.
 Normal formatting exits 0 on success and 2 on failure. With `--check`, exit
 0 means unchanged, 1 means formatting differs, and 2 means failure. Check mode
 emits no source. Diagnostics go to stderr.
+
+## Semantic diff
+
+`cfxq diff [--mode MODE] [--json] LEFT RIGHT` compares decoded values and
+type assertions. Auto mode resolves each filename independently. At most one
+operand may be `-`, and stdin requires an explicit mode.
+
+```sh
+cfxq diff old.cfx new.cfx
+cfxq diff --json old.conf new.cfx
+printf 'port = 8080\n' | cfxq diff --mode cfx app.cfx -
+```
+
+Exit 0 means equal, 1 means differences, and 2 means a usage or processing
+failure. Inputs remain unchanged. Human output lists operations and paths
+without values. JSON reports can contain sensitive configuration values.
+
+Comments, spelling, and table order are ignored. Array order matters. Integer
+and float kinds differ, and float comparison preserves the sign of zero.
+Assertions are reported independently, including within added or removed
+subtrees. Added or removed subtrees are reported as whole values. Reports are
+not executable patches and do not detect moves.
+
+JSON has version 1 and a `changes` array. Each record has `kind` (`value` or
+`assertion`), `op` (`add`, `remove`, or `replace`), and `path`. Paths are arrays
+of decoded string keys and integer indexes, with `[]` representing the root.
+Records sort by path with prefixes first, then by kind. String keys sort in
+UTF-8 order and indexes numerically.
+
+```json
+{"version":1,"changes":[{"kind":"value","op":"replace","path":["port"],"before":{"kind":"integer","value":"8080"},"after":{"kind":"integer","value":"9090"}}]}
+```
+
+Missing sides are omitted. Present values use a `kind` and `value` object.
+Kinds are `null`, `boolean`, `string`, `integer`, `float`, `array`, and `table`.
+Integers are decimal strings and floats are 16 hexadecimal digits containing
+the IEEE 754 bits. Arrays contain typed values and tables map keys to typed
+values. Null has a JSON null value. Assertion sides are lowercase strings.
+
+Use repeatable `--limit NAME=VALUE` to bound `input-bytes` per operand,
+`visited-elements` for comparison work, `results` for change count, and
+`output-bytes` for the report. These use the same defaults and ceilings as
+the query command. Use `cfxq -- diff` to pass an ambiguous query argument.
