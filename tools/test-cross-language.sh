@@ -615,19 +615,17 @@ run_javascript() {
 	impl_meta javascript passed available "" 0
 	return 0
 }
-echo "tools/test-cross-language.sh: discovering shared fixture cases"
 CASE_LIST=$WORK_DIR/case-ids.txt
 if ! discover_cases >"$CASE_LIST"; then
 	echo "tools/test-cross-language.sh: fixture discovery failed" >&2
 	exit 1
 fi
 CASE_COUNT=$(wc -l <"$CASE_LIST" | tr -d ' ')
-echo "tools/test-cross-language.sh: $CASE_COUNT shared fixture case(s); targets: ${TARGETS[*]}"
+echo "Cross-language tests: $CASE_COUNT shared cases"
 
 OVERALL_RC=0
 
 for target in "${TARGETS[@]}"; do
-	echo "tools/test-cross-language.sh: running target $target"
 	case "$target" in
 	go) run_go || OVERALL_RC=1 ;;
 	c) run_c || OVERALL_RC=1 ;;
@@ -636,10 +634,14 @@ for target in "${TARGETS[@]}"; do
 	python) run_python || OVERALL_RC=1 ;;
 	javascript) run_javascript || OVERALL_RC=1 ;;
 	esac
+	printf ' %-16s %s\n' "$target" "$(cat "$WORK_DIR/meta.$target.status")"
+	if [[ ${CFX_TEST_VERBOSE:-0} == 1 && -f "$LOG_DIR/$target.log" ]]; then
+		cat "$LOG_DIR/$target.log"
+	fi
 done
 
 if [[ $PARTIAL -eq 0 ]]; then
-	echo "tools/test-cross-language.sh: checking release and development version contracts"
+	echo "Checking release and development version contracts"
 	if bash "$REPO_ROOT/tools/test-versioning.sh" >"$LOG_DIR/versioning.log" 2>&1; then
 		VERSIONING_STATUS=passed
 	else
@@ -647,6 +649,10 @@ if [[ $PARTIAL -eq 0 ]]; then
 		OVERALL_RC=1
 		echo "tools/test-cross-language.sh: version checks failed (see $LOG_DIR/versioning.log)" >&2
 	fi
+	if [[ ${CFX_TEST_VERBOSE:-0} == 1 ]]; then
+		cat "$LOG_DIR/versioning.log"
+	fi
+	printf ' %-16s %s\n' versioning "$VERSIONING_STATUS"
 fi
 
 # Mark non-selected implementations as not_run for the report.
@@ -663,6 +669,7 @@ write_report() {
 		python3 - "$REPO_ROOT" "$WORK_DIR" "$REPORT_PATH" "$CASE_LIST" "$PARTIAL" \
 			"${TARGETS[*]}" "$VERSIONING_STATUS" "$CFX_VERSION" <<'PY'
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -717,6 +724,13 @@ for impl in implementations:
         ]
     cases = load_cases(impl)
     impl_case_maps[impl] = cases
+    native_skipped = []
+    log = work / "logs" / f"{impl}.log"
+    if impl in ("c", "cpp") and log.exists():
+        native_skipped = re.findall(
+            r"Test\s+#\d+:\s+(\S+).*\*\*\*Skipped",
+            log.read_text(encoding="utf-8", errors="replace"),
+        )
     impl_reports[impl] = {
         "status": status,
         "toolchain": toolchain,
@@ -724,6 +738,7 @@ for impl in implementations:
         "exit_code": exit_code,
         "commands": commands,
         "case_count": sum(1 for case_id in case_ids if case_id in cases),
+        "native_skipped": native_skipped,
     }
 
 cases_report = {}

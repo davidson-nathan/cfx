@@ -196,6 +196,18 @@ development versions, and writes results to `build/cross-language-tests/report.j
 See the [test script](tools/test-cross-language.sh) for options to select a
 language or change the report path.
 
+For the native suites, cfxq, and cross-language checks together, run
+`make test-all`. The command runs all suites, prints a compact status and
+duration for each, and exits unsuccessfully if any suite fails. Use
+`make test-all VERBOSE=1` to display native output as it runs. Full suite logs,
+an aggregate JSON result, and a Markdown summary are written to
+`build/test-logs/`. Cross-language target logs are stored under
+`build/cross-language-tests/run.*/logs/`.
+
+GitHub Actions publishes a job summary and a downloadable report artifact for
+each runner, including available logs on failure. Windows uses its existing
+native test paths and does not run the shared cross-language orchestrator.
+
 To reproduce the Linux release jobs locally, run `make ci`. This builds Linux
 packages and validates the VSIX under `build/ci/`. The default version is
 `0.2.0`.

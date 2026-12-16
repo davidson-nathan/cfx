@@ -6,6 +6,7 @@ CMAKE_CONFIG ?= Release
 PYTHON ?= python3
 NPM ?= npm
 CFX_CI_VERSION ?= 0.2.0
+VERBOSE ?= 0
 
 .DEFAULT_GOAL := help
 .PHONY: help build build-all \
@@ -48,10 +49,12 @@ build-python: python-wheel ## Build the Python wheel with its native C library
 
 test: test-all ## Run all language suites and cfxq tests
 
-test-all: test-c test-cpp test-go test-rust test-cfxq cross-test ## Run all native and cross-language tests
+test-all: ## Run all suites with a compact summary (VERBOSE=1 streams output)
+	@$(PYTHON) tools/test-report.py local --directory "$(BUILD_DIR)/test-logs" \
+		--build-dir "$(BUILD_DIR)" --config "$(CMAKE_CONFIG)" --make "$(MAKE)" $(if $(filter 1,$(VERBOSE)),--verbose,)
 
 cross-test: ## Run the shared C, C++, Go, Rust, Python, and JavaScript fixture suite
-	./tools/test-cross-language.sh
+	CFX_TEST_VERBOSE=$(VERBOSE) ./tools/test-cross-language.sh --work-dir "$(BUILD_DIR)/cross-language-tests" --report "$(BUILD_DIR)/cross-language-tests/report.json"
 
 test-c: build-c ## Build and run C tests
 	ctest --test-dir $(BUILD_DIR)/c -C $(CMAKE_CONFIG) --output-on-failure
@@ -63,7 +66,7 @@ test-go: ## Run Go tests
 	go test -count=1 ./...
 
 test-rust: ## Run Rust tests
-	cargo test --manifest-path rust/Cargo.toml -- --nocapture
+	cargo test --manifest-path rust/Cargo.toml $(if $(filter 1,$(VERBOSE)),-- --nocapture,)
 
 test-cfxq: ## Run cfxq command-line tests
 	go test -count=1 ./cfxq/...

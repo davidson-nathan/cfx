@@ -39,13 +39,9 @@ jobs:
           node-version: "22.x"
 
       - name: Set up Python
-        if: runner.os == 'Windows'
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-
-      - name: Test VS Code editing providers
-        run: npm --prefix editors/vscode test
 
       - name: Install JavaScript dev dependencies
         run: npm --prefix bindings/javascript ci --ignore-scripts
@@ -54,81 +50,63 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo localedef -i de_DE -f UTF-8 de_DE.UTF-8
 
+      - name: Test reporting utility
+        if: ${{ !cancelled() }}
+        run: python tools/test-report.py run --name reporter --directory build/test-logs/ci -- python -m unittest discover -s tools -p test_report.py
+
+      - name: Test VS Code editing providers
+        if: ${{ !cancelled() }}
+        run: python tools/test-report.py run --name vscode --directory build/test-logs/ci -- npm --prefix editors/vscode test
+
       - name: Run cross-language tests
-        if: runner.os != 'Windows'
-        run: ./tools/test-cross-language.sh --work-dir build/cross-language-tests --report build/cross-language-tests/report.json
+        if: ${{ !cancelled() && runner.os != 'Windows' }}
+        run: python tools/test-report.py run --name cross-language --directory build/test-logs/ci -- ./tools/test-cross-language.sh --work-dir build/cross-language-tests --report build/cross-language-tests/report.json
 
       - name: Run cfxq tests
-        if: runner.os != 'Windows'
-        run: go test -count=1 ./cfxq/...
+        if: ${{ !cancelled() }}
+        run: python tools/test-report.py run --name cfxq --directory build/test-logs/ci -- go test -count=1 ./cfxq/...
 
-      - name: Build and test C and C++
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          cmake -S c -B build/c -DBUILD_TESTING=ON
-          cmake --build build/c --config Release
-          ctest --test-dir build/c -C Release --output-on-failure
+      - name: Build and test C on Windows
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        run: python tools/test-report.py run --name c --directory build/test-logs/ci -- pwsh -NoProfile -File tools/test-windows.ps1 -Suite c
 
-          cmake -S cpp -B build/cpp -DCFX_BUILD_TESTS=ON
-          cmake --build build/cpp --config Release
-          ctest --test-dir build/cpp -C Release --output-on-failure
+      - name: Build and test C++ on Windows
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        run: python tools/test-report.py run --name cpp --directory build/test-logs/ci -- pwsh -NoProfile -File tools/test-windows.ps1 -Suite cpp
 
-      - name: Run Go tests
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: go test -count=1 ./...
+      - name: Run Go tests on Windows
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        run: python tools/test-report.py run --name go --directory build/test-logs/ci -- go test -count=1 ./...
 
-      - name: Run Rust tests
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: cargo test --manifest-path rust/Cargo.toml -- --nocapture
+      - name: Run Rust tests on Windows
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        run: python tools/test-report.py run --name rust --directory build/test-logs/ci -- cargo test --manifest-path rust/Cargo.toml
 
-      - name: Build C shared library for Python tests
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          cmake -S c -B build/python-c -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=ON -DCMAKE_BUILD_TYPE=Release
-          cmake --build build/python-c --config Release
-          "CFX_LIB_PATH=$PWD/build/python-c/Release/cfx.dll" >> $env:GITHUB_ENV
-          "PYTHONPATH=$PWD/bindings/python/src" >> $env:GITHUB_ENV
+      - name: Run Python tests on Windows
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        run: python tools/test-report.py run --name python --directory build/test-logs/ci -- pwsh -NoProfile -File tools/test-windows.ps1 -Suite python
 
-      - name: Run Python binding tests
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          python -m unittest discover -s bindings/python/tests -p 'test_*.py'
-          python bindings/python/tests/test_spec.py
+      - name: Run JavaScript tests on Windows
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        run: python tools/test-report.py run --name javascript --directory build/test-logs/ci -- pwsh -NoProfile -File tools/test-windows.ps1 -Suite javascript
 
-      - name: Build JavaScript native addon on Windows
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          $headers = Join-Path $env:RUNNER_TEMP "node-headers"
-          $version = node -p "process.versions.node"
-          $gyp = Join-Path (Split-Path (Get-Command node).Source) "node_modules/npm/node_modules/node-gyp/bin/node-gyp.js"
-          node $gyp install --devdir=$headers --target=$version
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $env:CFX_NODE_INCLUDE_DIR = "$headers/$version/include/node"
-          node bindings/javascript/scripts/build-native.mjs --build-dir build/js-native
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $env:CFX_NODE_ADDON_PATH = "$PWD/build/js-native/Release/cfx_napi.node"
-          npm --prefix bindings/javascript test
-          npm --prefix bindings/javascript run test:spec
-          npm --prefix bindings/javascript run typecheck
+      - name: Summarize cross-language results
+        if: ${{ always() && runner.os != 'Windows' }}
+        run: python tools/test-report.py summary --directory build/test-logs/ci --expect reporter vscode cross-language cfxq --cross-report build/cross-language-tests/report.json --github
+
+      - name: Summarize Windows results
+        if: ${{ always() && runner.os == 'Windows' }}
+        run: python tools/test-report.py summary --directory build/test-logs/ci --expect reporter vscode c cpp go rust cfxq python javascript --github
 
       - name: Upload aggregate report (attempt 1/3)
         id: upload_report_1
-        if: always() && runner.os != 'Windows'
+        if: always()
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cross-language-report-${{ inputs.runner }}
           path: |
+            build/test-logs/ci/
             build/cross-language-tests/report.json
             build/cross-language-tests/run.*/logs/
           if-no-files-found: warn
@@ -136,12 +114,13 @@ jobs:
 
       - name: Upload aggregate report (attempt 2/3)
         id: upload_report_2
-        if: always() && runner.os != 'Windows' && steps.upload_report_1.outcome == 'failure'
+        if: always() && steps.upload_report_1.outcome == 'failure'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cross-language-report-${{ inputs.runner }}
           path: |
+            build/test-logs/ci/
             build/cross-language-tests/report.json
             build/cross-language-tests/run.*/logs/
           if-no-files-found: warn
@@ -149,18 +128,19 @@ jobs:
 
       - name: Upload aggregate report (attempt 3/3)
         id: upload_report_3
-        if: always() && runner.os != 'Windows' && steps.upload_report_2.outcome == 'failure'
+        if: always() && steps.upload_report_2.outcome == 'failure'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cross-language-report-${{ inputs.runner }}
           path: |
+            build/test-logs/ci/
             build/cross-language-tests/report.json
             build/cross-language-tests/run.*/logs/
           if-no-files-found: warn
           overwrite: true
 
       - name: Warn if aggregate report upload failed
-        if: always() && runner.os != 'Windows' && steps.upload_report_1.outcome == 'failure' && steps.upload_report_2.outcome == 'failure' && steps.upload_report_3.outcome == 'failure'
+        if: always() && steps.upload_report_1.outcome == 'failure' && steps.upload_report_2.outcome == 'failure' && steps.upload_report_3.outcome == 'failure'
         run: echo "::warning::Aggregate report upload failed after 3 attempts; see test results above."
 

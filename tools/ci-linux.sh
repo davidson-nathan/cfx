@@ -43,10 +43,18 @@ npm --prefix bindings/javascript ci --ignore-scripts
 npm --prefix editors/vscode ci --ignore-scripts
 
 step "Run the Linux cross-language test workflow"
-./tools/test-cross-language.sh \
-	--work-dir "$CI_DIR/cross-language-tests" \
-	--report "$CI_DIR/cross-language-tests/report.json"
-go test -count=1 ./cfxq/...
+TEST_LOGS="$CI_DIR/test-logs"
+test_status=0
+python3 tools/test-report.py run --name cross-language --directory "$TEST_LOGS" -- \
+	./tools/test-cross-language.sh --work-dir "$CI_DIR/cross-language-tests" \
+	--report "$CI_DIR/cross-language-tests/report.json" || test_status=1
+python3 tools/test-report.py run --name cfxq --directory "$TEST_LOGS" -- \
+	go test -count=1 ./cfxq/... || test_status=1
+python3 tools/test-report.py summary --directory "$TEST_LOGS" --expect cross-language cfxq \
+	--cross-report "$CI_DIR/cross-language-tests/report.json" || test_status=1
+if (( test_status )); then
+	exit "$test_status"
+fi
 
 step "Build the Linux SDK and cfxq release archive"
 cmake -S c -B "$CI_DIR/c" \
