@@ -79,3 +79,7 @@ npm run test:host -- --vsix /absolute/path/to/extension.vsix
 
 The package version is derived from the repository's Git release tags.
 Local development versions include the commit ID and dirty state.
+
+Formatting invokes `cfxq fmt --mode cfx -` with the current document text.
+Build the CLI as described above and set `cfx.executable` to its path when
+testing formatting in a development checkout.

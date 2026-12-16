@@ -3,9 +3,10 @@
 const vscode = require('vscode');
 const { existsSync } = require('node:fs');
 const path = require('node:path');
-const { analyze, formatEdits, diagnosticOffsets } = require('./editing');
+const { analyze, diagnosticOffsets } = require('./editing');
 const { completions } = require('./completions');
 const { validateText } = require('./validation');
+const { formatText } = require('./format');
 const { historyKey, mergeHistory } = require('./history');
 
 const isCfx = doc => doc.languageId === 'cfx';
@@ -134,9 +135,21 @@ function activate(context) {
   registerValidation(context);
   registerCompletions(context);
   context.subscriptions.push(vscode.languages.registerDocumentFormattingEditProvider('cfx', {
-    provideDocumentFormattingEdits(doc) {
-      return formatEdits(doc.getText()).map(edit =>
-        vscode.TextEdit.replace(new vscode.Range(doc.positionAt(edit.start), doc.positionAt(edit.end)), edit.text));
+    async provideDocumentFormattingEdits(doc, _options, token) {
+      const version = doc.version, source = doc.getText();
+      const command = vscode.workspace.getConfiguration('cfx', doc.uri).get('executable') ||
+        (existsSync(path.join(__dirname, 'bin', process.platform === 'win32' ? 'cfxq.exe' : 'cfxq'))
+          ? path.join(__dirname, 'bin', process.platform === 'win32' ? 'cfxq.exe' : 'cfxq') : 'cfxq');
+      const job = formatText(command, source);
+      const subscription = token?.onCancellationRequested(() => job.cancel());
+      if (token?.isCancellationRequested) job.cancel();
+      try {
+        const result = await job.promise;
+        if (result === null || token?.isCancellationRequested || doc.isClosed || doc.version !== version) return [];
+        const edit = require('./format').minimalEdit(source, result);
+        return edit ? [vscode.TextEdit.replace(
+          new vscode.Range(doc.positionAt(edit.start), doc.positionAt(edit.end)), edit.text)] : [];
+      } finally { subscription?.dispose(); }
     }
   }), vscode.commands.registerCommand('cfx.format', () => {
     if (vscode.window.activeTextEditor?.document.languageId === 'cfx') {

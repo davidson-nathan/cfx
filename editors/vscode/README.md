@@ -80,12 +80,11 @@ diagnostics immediately and validation resumes after a short delay. If the
 executable is unavailable or times out, manual validation reports the problem.
 Automatic validation stays quiet until the executable works again.
 
-Run **Format Document** to normalize spacing around single-line assignments,
-such as `port:int=8080` becoming `port:int = 8080`. The formatter preserves
-comments, multiline content, line endings, and whether the file ends with a
-newline. It skips ambiguous or incomplete constructs. Formatting and completions
-work without `cfxq`. The extension uses lightweight editing hints and does not
-provide schema validation, cross-file navigation, or a language server.
+Run **Format Document** to format the current unsaved CFX text using
+`cfxq fmt`. The bundled executable or configured override supplies the
+formatting rules. If the executable fails, times out, or the document changes
+during formatting, the extension leaves the document unchanged. Completions
+continue to use the editor's lightweight scanner.
 
 ## Snippets
 

@@ -29,6 +29,7 @@ Options:
       --version           print the embedded CFX version
   -h, --help              print this help
 
+Use 'cfxq fmt --help' to format a document. Use 'cfxq -- fmt' for the query named fmt.
 Use 'cfxq validate --help' to validate a document. Use 'cfxq -- validate'
 to pass the query named validate.
 
@@ -69,6 +70,9 @@ func main() {
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "fmt" {
+		return runFmt(args[1:], stdin, stdout, stderr)
+	}
 	if len(args) > 0 && args[0] == "validate" {
 		return runValidate(args[1:], stdin, stdout, stderr)
 	}

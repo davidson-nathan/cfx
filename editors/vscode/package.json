@@ -90,7 +90,7 @@
     "@vscode/vsce": "4.1.1"
   },
   "scripts": {
-    "test": "node --test test/editing.test.js test/validation.test.js",
+    "test": "node --test test/editing.test.js test/validation.test.js test/format.test.js",
     "test:host": "node test/run-host.js",
     "package": "node package.mjs"
   },

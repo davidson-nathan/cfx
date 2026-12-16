@@ -106,67 +106,6 @@ function updateContinuation({ eq, brackets }, state) {
   state.brackets = stack;
 }
 
-// Only adjust whitespace around a complete, single-line assignment.
-function formatLine(line, state) {
-  const bom = line.startsWith('\uFEFF') ? '\uFEFF' : '';
-  const body = line.slice(bom.length);
-  const continuing = Boolean(state.brackets?.length);
-  const { eq, code, mode, complex, brackets } = scan(body, state);
-  updateContinuation({ eq, brackets }, state);
-  if (continuing || complex || mode === '"' || mode === '"""' || eq < 0 ||
-      !assignmentLeft(code.slice(0, eq))) return line;
-  const right = code.slice(eq + 1);
-  if (!right.trim() || !completeValue(right.trim())) return line;
-  const left = code.slice(0, eq);
-  return bom + left.trimEnd() + ' = ' + right.trimStart() + body.slice(code.length);
-}
-
-function completeValue(value) {
-  const state = {};
-  const result = scan(value, state);
-  if (result.mode || result.complex || result.code.length !== value.length) return false;
-  const stack = [];
-  for (let i = 0; i < value.length; i++) {
-    if (value[i] === '"') {
-      for (i++; i < value.length; i++) {
-        if (value[i] === '\\') i++;
-        else if (value[i] === '"') break;
-      }
-    } else if (value[i] === '[' || value[i] === '{') stack.push(value[i] === '[' ? ']' : '}');
-    else if (value[i] === ']' || value[i] === '}') {
-      if (stack.pop() !== value[i]) return false;
-    }
-  }
-  return stack.length === 0;
-}
-
-function formatEdits(text) {
-  const state = {};
-  const edits = [];
-  const lines = /[^\r\n]+|\r\n|[\r\n]/g;
-  let match;
-  while ((match = lines.exec(text))) {
-    if (/^[\r\n]/.test(match[0])) continue;
-    const formatted = formatLine(match[0], state);
-    if (formatted !== match[0]) {
-      let start = 0, end = match[0].length, tail = formatted.length;
-      while (start < end && start < tail && match[0][start] === formatted[start]) start++;
-      while (end > start && tail > start && match[0][end - 1] === formatted[tail - 1]) { end--; tail--; }
-      edits.push({ start: match.index + start, end: match.index + end, text: formatted.slice(start, tail) });
-    }
-  }
-  return edits;
-}
-
-function formatText(text) {
-  const edits = formatEdits(text);
-  for (let i = edits.length - 1; i >= 0; i--) {
-    const { start, end, text: replacement } = edits[i];
-    text = text.slice(0, start) + replacement + text.slice(end);
-  }
-  return text;
-}
-
 function analyze(lines, cursor) {
   const state = {}, fields = new Map(), strings = new Map(), scopes = new Map(), literals = [];
   let section = '', array = '', entry = 0, nextEntry = 0, context;
@@ -233,5 +172,5 @@ function diagnosticOffsets(text, column, firstLine = false) {
   return [start, Math.min(text.length, start + (text.codePointAt(start) > 0xffff ? 2 : 1))];
 }
 
-module.exports = { scan, analyze, formatText, formatEdits, diagnosticOffsets, parsePath, displayPath,
+module.exports = { scan, analyze, diagnosticOffsets, parsePath, displayPath,
   assignmentLeft, decodeStringContent };

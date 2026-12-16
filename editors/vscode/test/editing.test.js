@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
-const { analyze, parsePath, displayPath, formatText, formatEdits, diagnosticOffsets } = require('../editing');
+const { analyze, parsePath, displayPath, diagnosticOffsets } = require('../editing');
 const { completions } = require('../completions');
 const { historyKey, mergeHistory } = require('../history');
 
@@ -131,34 +131,4 @@ test('scalar diagnostic positions map to UTF-16 and handle BOM and EOL', () => {
   assert.deepEqual(diagnosticOffsets('😀x', 1), [0, 2]);
   assert.deepEqual(diagnosticOffsets('😀x', 3), [3, 3]);
   assert.deepEqual(diagnosticOffsets('', 99), [0, 0]);
-});
-
-test('formatting preserves source structure and Go values and assertions', () => {
-  const fixtures = [
-    '\uFEFFport:int=8080 # service\r\nenabled:bool=true\r\n',
-    '[service]\n"a.b".name:string="x\\\"#y" // comment\n',
-    '[[items]]\nname:string="one"\n[items.detail]\ncount:int=2\n---\nname="two"\n',
-    'body:string="""\n  keep = this # text\n  /* untouched */\n"""\nnext=2',
-    '/* comment\n  a=1\n*/\nkey = [\n  1,\n  2\n]\nother={ x = 1 }\n',
-    '"escaped\\u002ekey" = "value"\npath . part:number=1.5\n'
-  ];
-  const pairs = fixtures.map(original => {
-    const formatted = formatText(original);
-    assert.equal(formatText(formatted), formatted);
-    assert.equal((formatted.match(/\r\n/g) || []).length, (original.match(/\r\n/g) || []).length);
-    assert.equal(formatted.endsWith('\n'), original.endsWith('\n'));
-    const edits = formatEdits(original);
-    assert(edits.every((e, i) => !i || edits[i - 1].end <= e.start));
-    return [original, formatted];
-  });
-  assert.notEqual(pairs[0][0], pairs[0][1]);
-  const result = spawnSync('go', ['run', './editors/vscode/test/semantic'], {
-    cwd: path.resolve(__dirname, '../../..'), input: JSON.stringify(pairs), encoding: 'utf8', timeout: 120000
-  });
-  assert.equal(result.status, 0, result.stderr || String(result.error));
-});
-
-test('formatting leaves ambiguous and incomplete constructs alone', () => {
-  const source = 'x=\ny = "unterminated\nz=[1,\n/* block\na=1\n*/\nbody="""\na=1\n"""\n';
-  assert.equal(formatText(source), source);
 });

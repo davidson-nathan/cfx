@@ -255,3 +255,26 @@ the same tag for the Go library and the C and C++ libraries.
 `main.go` handles command-line options. `query/` implements the query parser,
 evaluator, and value model. `config/` adapts the CFX Go library for document
 parsing, mode selection, value conversion, and canonical output encoding.
+
+## Formatting
+
+`cfxq fmt [--mode MODE] [--check] [--limit NAME=VALUE] [PATH]` writes
+formatted UTF-8 source to stdout. It never modifies files. Omit PATH or use
+`-` with an explicit mode for stdin. Auto mode selects by extension.
+
+```sh
+cfxq fmt app.cfx > formatted.cfx
+cfxq fmt --check app.cfx
+printf 'port=8080\n' | cfxq fmt --mode cfx
+```
+
+Formatting normalizes whitespace around single-line assignment operators in
+CONF, INI and CFX. It preserves other layout, comments, literal spelling, BOM
+and line endings. Multiline assignments and inline contents are left alone.
+The output is reparsed and checked for equal values and assertions.
+`input-bytes` and `output-bytes` limits may be overridden with `--limit`.
+Use `cfxq -- fmt` to pass an ambiguous query argument.
+
+Normal formatting exits 0 on success and 2 on failure. With `--check`, exit
+0 means unchanged, 1 means formatting differs, and 2 means failure. Check mode
+emits no source. Diagnostics go to stderr.
