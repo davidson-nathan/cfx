@@ -29,6 +29,9 @@ Options:
       --version           print the embedded CFX version
   -h, --help              print this help
 
+Use 'cfxq validate --help' to validate a document. Use 'cfxq -- validate'
+to pass the query named validate.
+
 Modes: .conf selects CONF, .ini selects INI, and .cfx selects CFX in auto mode.
 Auto mode uses filename extensions only and is invalid for stdin. CONF and INI
 values remain strings; CFX supports typed values. Configuration output is
@@ -66,6 +69,9 @@ func main() {
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "validate" {
+		return runValidate(args[1:], stdin, stdout, stderr)
+	}
 	opts, help, err := parseArgs(args)
 	if help && err == nil {
 		if _, err := io.WriteString(stdout, usage); err != nil {
@@ -335,13 +341,15 @@ func loadQuery(opts options) (string, error) {
 	return string(data), nil
 }
 
+var errInputLimit = errors.New("input byte limit exceeded")
+
 func readBounded(r io.Reader, limit int64) ([]byte, error) {
 	data, err := io.ReadAll(io.LimitReader(r, limit+1))
 	if err != nil {
 		return nil, err
 	}
 	if int64(len(data)) > limit {
-		return nil, errors.New("input byte limit exceeded")
+		return nil, errInputLimit
 	}
 	return data, nil
 }

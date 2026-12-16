@@ -48,6 +48,45 @@ VCS stamping is disabled with `-buildvcs=false`. For example, a clean build at
 tag `v1.4.0` prints `cfxq 1.4.0`; a build three commits after that tag with local
 changes prints `cfxq 1.4.0-dev.3+g1a2b3c4d5e6.dirty`.
 
+## Validation
+
+Use `cfxq validate [--mode MODE] [--json] [--limit input-bytes=VALUE] [PATH]`
+to check a document without changing it. The default mode is `auto`, which
+uses the filename extension. Omit PATH or pass `-` for stdin, with an explicit
+mode of `conf`, `ini`, or `cfx`. Use `--` before a path beginning with `-`.
+Validation does not expand values or discover additional files.
+
+```sh
+# CI fails with status 1 if the file is invalid or cannot be read.
+cfxq validate app.cfx
+
+# Validate a stream.
+printf '%s\n' 'port = 8080' | cfxq validate --mode cfx
+
+# Editors can read one JSON object from stdout, including on processing failure.
+cfxq validate --json app.cfx
+```
+
+By default, success is silent and diagnostics go to stderr. Exit status 0 means
+valid, 1 means processing failed, and 2 means the command was used incorrectly.
+The `input-bytes` limit has the same default and maximum as the query command.
+The JSON result has `valid` (Boolean), `path` (string, `-` for stdin),
+optional `mode` (resolved language), and `diagnostics` (an array). Each
+diagnostic has a stable `category`, a human-readable `message`, an optional
+`position`, and an optional `related` array of earlier declaration positions.
+Positions contain a zero-based byte `offset` and one-based `line` and
+Unicode-scalar `column`. Success has an empty diagnostics array. Usage errors
+are reported on stderr before validation starts.
+
+For example, a valid stdin document produces
+
+```json
+{"valid":true,"path":"-","mode":"cfx","diagnostics":[]}
+```
+
+The first argument `validate` selects the validation command. To pass it as a
+query argument, use `cfxq -- validate` with the appropriate mode and input.
+
 ## Resource limits
 
 Use `--limit NAME=VALUE` to set a resource limit. Supply a positive decimal

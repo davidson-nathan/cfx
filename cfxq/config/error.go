@@ -28,11 +28,13 @@ type Error struct {
 	Kind     ErrorKind
 	Category cfx.ErrorCategory
 	Position *cfx.Position
-	Message  string
-	Path     string // filesystem path or semantic path
-	Target   string // target mode or output format name
-	Index    int    // query result index when known; -1 if unset
-	Cause    error
+	// FirstPosition identifies an earlier conflicting declaration, when available.
+	FirstPosition *cfx.Position
+	Message       string
+	Path          string // filesystem path or semantic path
+	Target        string // target mode or output format name
+	Index         int    // query result index when known; -1 if unset
+	Cause         error
 }
 
 // Error implements the error interface.
@@ -83,6 +85,7 @@ func wrapCFX(kind ErrorKind, fallback string, err error) error {
 	if errors.As(err, &ce) {
 		out.Category = ce.Category
 		out.Position = ce.Position
+		out.FirstPosition = ce.FirstPosition
 		if ce.Filename != "" {
 			out.Path = ce.Filename
 		}
