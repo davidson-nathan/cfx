@@ -1,4 +1,4 @@
-// Package config adapts the CFX Go API to the cfxq query value model.
+// Package config adapts the CFX Go API to the cfx query value model.
 // It resolves input and output modes, parses through cfx only, and performs
 // representability checks before canonical encoding. It does not write stdout.
 package config

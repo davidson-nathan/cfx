@@ -16,7 +16,7 @@ type Error struct {
 }
 
 func (e *Error) Error() string {
-	return fmt.Sprintf("cfxq: %s at byte %d (line %d, column %d): %s", e.Kind, e.Span.Start, e.Span.Line, e.Span.Column, e.Message)
+	return fmt.Sprintf("cfx: %s at byte %d (line %d, column %d): %s", e.Kind, e.Span.Start, e.Span.Line, e.Span.Column, e.Message)
 }
 
 type Limits struct {
@@ -26,10 +26,10 @@ type Limits struct {
 
 func CheckInputBytes(size int64, limits Limits) error {
 	if size < 0 {
-		return fmt.Errorf("cfxq: input size cannot be negative")
+		return fmt.Errorf("cfx: input size cannot be negative")
 	}
 	if size > limits.normalized().InputBytes {
-		return fmt.Errorf("cfxq: input byte limit exceeded")
+		return fmt.Errorf("cfx: input byte limit exceeded")
 	}
 	return nil
 }

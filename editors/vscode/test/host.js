@@ -20,7 +20,7 @@ async function run() {
   await extension.activate();
   const config = vscode.workspace.getConfiguration('cfx');
   if (process.env.CFX_TEST_PACKAGED) {
-    assert(fs.existsSync(path.join(extension.extensionPath, 'bin', process.platform === 'win32' ? 'cfxq.exe' : 'cfxq')));
+    assert(fs.existsSync(path.join(extension.extensionPath, 'bin', process.platform === 'win32' ? 'cfx.exe' : 'cfx')));
     assert(!config.get('executable'));
   } else {
     await config.update('executable', process.env.CFX_TEST_CLI, vscode.ConfigurationTarget.Global);

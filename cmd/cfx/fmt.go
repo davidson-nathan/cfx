@@ -7,13 +7,12 @@ import (
 	"os"
 	"strings"
 
-	"github.com/nathansandev/cfx/cfxq/config"
-	formatter "github.com/nathansandev/cfx/cfxq/format"
-	"github.com/nathansandev/cfx/cfxq/query"
+	"github.com/nathansandev/cfx/cmd/cfx/config"
+	"github.com/nathansandev/cfx/cmd/cfx/query"
 	cfx "github.com/nathansandev/cfx/go"
 )
 
-const fmtUsage = `Usage: cfxq fmt [--mode MODE] [--check] [--limit NAME=VALUE] [PATH]
+const fmtUsage = `Usage: cfx fmt [--mode MODE] [--check] [--limit NAME=VALUE] [PATH]
 
 Format source on stdout without modifying files. PATH defaults to stdin,
 which requires a concrete mode. Auto selects the mode by file extension.
@@ -31,7 +30,7 @@ func runFmt(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	seen := map[string]bool{}
 	var limits []string
 	fail := func(err error) int {
-		fmt.Fprintf(stderr, "cfxq: %v\n", err)
+		fmt.Fprintf(stderr, "cfx: %v\n", err)
 		return 2
 	}
 	for i := 0; i < len(args); i++ {
@@ -125,7 +124,7 @@ func runFmt(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
-	formatted, err := formatter.Format(data, cfx.Options{Mode: cm, MaxInputBytes: l.InputBytes, MaxOutputBytes: l.OutputBytes})
+	formatted, err := formatSource(data, cfx.Options{Mode: cm, MaxInputBytes: l.InputBytes, MaxOutputBytes: l.OutputBytes})
 	if err != nil {
 		return fail(err)
 	}

@@ -12,11 +12,11 @@ const option = (name, fallback) => {
 };
 const target = option("--target", `${process.platform}-${process.arch}`);
 const targets = {
-  "linux-x64": { goos: "linux", goarch: "amd64", executable: "cfxq" },
-  "linux-arm64": { goos: "linux", goarch: "arm64", executable: "cfxq" },
-  "darwin-x64": { goos: "darwin", goarch: "amd64", executable: "cfxq" },
-  "darwin-arm64": { goos: "darwin", goarch: "arm64", executable: "cfxq" },
-  "win32-x64": { goos: "windows", goarch: "amd64", executable: "cfxq.exe" },
+  "linux-x64": { goos: "linux", goarch: "amd64", executable: "cfx" },
+  "linux-arm64": { goos: "linux", goarch: "arm64", executable: "cfx" },
+  "darwin-x64": { goos: "darwin", goarch: "amd64", executable: "cfx" },
+  "darwin-arm64": { goos: "darwin", goarch: "arm64", executable: "cfx" },
+  "win32-x64": { goos: "windows", goarch: "amd64", executable: "cfx.exe" },
 };
 const platform = targets[target];
 if (!platform) throw new Error(`Unsupported VS Code target: ${target}`);
@@ -35,7 +35,7 @@ const staging = resolve(root, "build/staging/vscode");
 mkdirSync(staging, { recursive: true });
 const stage = mkdtempSync(resolve(staging, target + "-"));
 try {
-  for (const entry of [".vscodeignore", "README.md", "LICENSE", "extension.js", "editing.js", "completions.js", "validation.js", "history.js",
+  for (const entry of [".vscodeignore", "README.md", "LICENSE", "extension.js", "editing.js", "completions.js", "format.js", "validation.js", "history.js",
     "language-configuration.json", "snippets", "syntaxes"]) {
     cpSync(resolve(editor, entry), resolve(stage, entry), { recursive: true });
   }
@@ -60,7 +60,7 @@ try {
   mkdirSync(dirname(binary));
   execFileSync("sh", ["tools/generate-version.sh", "go"], { cwd: root, stdio: "inherit", env: versionEnv });
   execFileSync("go", ["build", "-trimpath", "-tags", "cfx_version_generated",
-    "-ldflags=-s -w", "-o", binary, "./cfxq"], {
+    "-ldflags=-s -w", "-o", binary, "./cmd/cfx"], {
     cwd: root, stdio: "inherit",
     env: { ...versionEnv, CGO_ENABLED: "0", GOOS: platform.goos, GOARCH: platform.goarch },
   });
@@ -68,11 +68,11 @@ try {
   // Release builds run on matching hosts, where the bundled CLI can be exercised.
   if (target === `${process.platform}-${process.arch}`) {
     for (const [input, status] of [["port:int=8080", 0], ["a=1\na=2", 1], ['port:int="bad"', 1]]) {
-      const result = spawnSync(binary, ["--mode", "cfx", "empty", "-"], {
+      const result = spawnSync(binary, ["validate", "--mode", "cfx", "--json", "-"], {
         input, encoding: "utf8", timeout: 15000,
       });
-      if (result.status !== status || (status && !/^cfxq: \d+:\d+: /.test(result.stderr))) {
-        throw new Error(`Bundled cfxq failed validation: ${result.error || result.stderr}`);
+      if (result.status !== status || (JSON.parse(result.stdout).valid !== (status === 0))) {
+        throw new Error(`Bundled cfx failed validation: ${result.error || result.stderr}`);
       }
     }
   }

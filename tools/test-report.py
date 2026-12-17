@@ -12,13 +12,13 @@ import time
 
 ROOT = Path(__file__).resolve().parent.parent
 LABELS = {
-    "c": "C", "cpp": "C++", "go": "Go", "rust": "Rust", "cfxq": "cfxq",
+    "c": "C", "cpp": "C++", "go": "Go", "rust": "Rust", "cfx": "cfx",
     "cross-language": "Cross-language", "python": "Python",
     "javascript": "JavaScript", "vscode": "VS Code",
 }
 LOCAL_SUITES = (
     ("c", "test-c"), ("cpp", "test-cpp"), ("go", "test-go"),
-    ("rust", "test-rust"), ("cfxq", "test-cfxq"),
+    ("rust", "test-rust"), ("cfx", "test-cfx"),
     ("cross-language", "cross-test"),
 )
 
@@ -181,7 +181,7 @@ def local(args):
     directory.mkdir(parents=True, exist_ok=True)
     for name, _ in LOCAL_SUITES:
         (directory / f"{name}.json").unlink(missing_ok=True)
-    cross_report = args.build_dir / "cross-language-tests" / "report.json"
+    cross_report = args.build_dir / "tests" / "cross-language" / "report.json"
     previous = cross_report.stat().st_mtime_ns if cross_report.exists() else None
     print("CFX Test Suite", flush=True)
     env = os.environ.copy()

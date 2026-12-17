@@ -1,13 +1,13 @@
-# cfxq
+# cfx
 
-`cfxq` queries CONF, INI, and CFX files. Its query language selects and transforms
+`cfx` queries CONF, INI, and CFX files. Its query language selects and transforms
 configuration values. CONF and INI assignments contain strings.
 CFX assignments can also contain numbers, Booleans, nulls, arrays, and tables.
 
 ## Install
 
 Install the current release with the platform installer described in the
-[project README](../README.md#install). Release bundles include `cfxq`, the C
+[project README](../../README.md#install). Release bundles include `cfx`, the C
 and C++ libraries, public headers, and CMake package files.
 
 ## Quickstart
@@ -16,7 +16,7 @@ In POSIX shells, enclose the query in single quotes to pass it as one argument.
 The following command reads a CFX config from standard input and selects its `port` value.
 
 ```sh
-printf '%s\n' 'port = 8080' | cfxq --mode cfx '{port: .port}'
+printf '%s\n' 'port = 8080' | cfx query --mode cfx '{port: .port}'
 # stdout:
 # port = 8080
 ```
@@ -25,10 +25,14 @@ The expression `{port: .port}` puts the value of `.port` under the output key
 `port`. Queries must return objects or tables for configuration output. Use
 `.` to return the entire input document.
 
+The aliases `q` and `v` select query and validate respectively. Use
+`cfx query -- QUERY PATH` for arguments beginning with a dash. Print the
+version with `cfx --version`.
+
 ## Invocation
 
 ```text
-cfxq [OPTIONS] [QUERY] [PATH]
+cfx query [OPTIONS] [QUERY] [PATH]
 ```
 
 The default query is `.`. Omit the path or pass `-` to read from standard input.
@@ -40,17 +44,17 @@ The default query is `.`. Omit the path or pass `-` to read from standard input.
 | `-n`, `--null-input` | Evaluate once with `null` as input. Specify an explicit input format. |
 | `-f`, `--from-file FILE` | Read the UTF-8 query from a file, subject to the `query-bytes` limit. The only positional argument is the optional input path. |
 | `-e`, `--exit-status` | Return status 1 when the query produces no results or its final result is false or null. |
-| `--version` | Print the CFX version embedded when `cfxq` was built. |
+| `cfx --version` | Print the CFX version embedded when `cfx` was built. |
 | `-h`, `--help` | Show command-line help. |
 
 The version comes from the generated CFX version source, so it works when Go
 VCS stamping is disabled with `-buildvcs=false`. For example, a clean build at
-tag `v1.4.0` prints `cfxq 1.4.0`; a build three commits after that tag with local
-changes prints `cfxq 1.4.0-dev.3+g1a2b3c4d5e6.dirty`.
+tag `v1.4.0` prints `cfx 1.4.0`; a build three commits after that tag with local
+changes prints `cfx 1.4.0-dev.3+g1a2b3c4d5e6.dirty`.
 
 ## Validation
 
-Use `cfxq validate [--mode MODE] [--json] [--limit input-bytes=VALUE] [PATH]`
+Use `cfx validate [--mode MODE] [--json] [--limit input-bytes=VALUE] [PATH]`
 to check a document without changing it. The default mode is `auto`, which
 uses the filename extension. Omit PATH or pass `-` for stdin, with an explicit
 mode of `conf`, `ini`, or `cfx`. Use `--` before a path beginning with `-`.
@@ -58,13 +62,13 @@ Validation does not expand values or discover additional files.
 
 ```sh
 # CI fails with status 1 if the file is invalid or cannot be read.
-cfxq validate app.cfx
+cfx validate app.cfx
 
 # Validate a stream.
-printf '%s\n' 'port = 8080' | cfxq validate --mode cfx
+printf '%s\n' 'port = 8080' | cfx validate --mode cfx
 
 # Editors can read one JSON object from stdout, including on processing failure.
-cfxq validate --json app.cfx
+cfx validate --json app.cfx
 ```
 
 By default, success is silent and diagnostics go to stderr. Exit status 0 means
@@ -84,8 +88,7 @@ For example, a valid stdin document produces
 {"valid":true,"path":"-","mode":"cfx","diagnostics":[]}
 ```
 
-The first argument `validate` selects the validation command. To pass it as a
-query argument, use `cfxq -- validate` with the appropriate mode and input.
+Use `cfx query -- validate` to pass a query named validate.
 
 ## Resource limits
 
@@ -152,7 +155,7 @@ For example, this query filters an array of tables and returns one table.
 
 ```sh
 printf '%s\n' 'items = [{name = "a", active = true}, {name = "b", active = false}]' |
-  cfxq --mode cfx '{names: ([.items[] | select(.active) | .name])}'
+  cfx query --mode cfx '{names: ([.items[] | select(.active) | .name])}'
 # stdout:
 # names = ["a"]
 ```
@@ -168,7 +171,7 @@ Unicode-scalar column. For example, `"é" @` reports byte 5, column 5.
 
 ## Output and exit status
 
-`cfxq` writes canonical CONF, INI, or CFX. It omits comments and uses standard
+`cfx` writes canonical CONF, INI, or CFX. It omits comments and uses standard
 whitespace, ordering, quoting, and number formatting. It leaves input files
 untouched.
 
@@ -187,11 +190,11 @@ sections. Use `tostring` to convert a typed scalar to a string when needed.
 | `1` | Input, query, evaluation, conversion, or output failure, or an unmet `--exit-status` condition |
 | `2` | Command-line usage error |
 
-When the parser provides a source location, `cfxq` reports it as
-`cfxq: line:column: message` for standard input. Lines and Unicode scalar
+When the parser provides a source location, `cfx` reports it as
+`cfx: line:column: message` for standard input. Lines and Unicode scalar
 columns start at one.
 
-Diagnostics go to standard error. `cfxq` evaluates the query and encodes every
+Diagnostics go to standard error. `cfx` evaluates the query and encodes every
 result before writing to standard output.
 
 ## Examples
@@ -199,25 +202,25 @@ result before writing to standard output.
 The Go tests check the output of these commands.
 
 ```sh
-printf '%s\n' 'enabled = true' | cfxq --mode cfx '{enabled: .enabled}'
+printf '%s\n' 'enabled = true' | cfx query --mode cfx '{enabled: .enabled}'
 # stdout:
 # enabled = true
 ```
 
 ```sh
-printf '%s\n' 'host = localhost' | cfxq --mode ini '.'
+printf '%s\n' 'host = localhost' | cfx query --mode ini '.'
 # stdout:
 # host = localhost
 ```
 
 ```sh
-printf '%s\n' 'host = localhost' | cfxq --mode conf --output ini '.'
+printf '%s\n' 'host = localhost' | cfx query --mode conf --output ini '.'
 # stdout:
 # host = localhost
 ```
 
 ```sh
-printf '%s\n' 'message = "ready"' | cfxq --mode cfx '{message: .message}'
+printf '%s\n' 'message = "ready"' | cfx query --mode cfx '{message: .message}'
 # stdout:
 # message = "ready"
 ```
@@ -228,7 +231,7 @@ This example reads a file and selects the input format from its extension.
 tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
 printf '%s\n' 'port = 8080' >"$tmpdir/app.cfx"
-cfxq --mode auto '{port: .port}' "$tmpdir/app.cfx"
+cfx query --mode auto '{port: .port}' "$tmpdir/app.cfx"
 # stdout:
 # port = 8080
 ```
@@ -242,12 +245,12 @@ the CFX Go library in the same checkout.
 mkdir -p build
 sh tools/generate-version.sh go
 CGO_ENABLED=0 go build -buildvcs=false -tags cfx_version_generated \
-  -o build/cfxq ./cfxq
-build/cfxq --version
-go test ./cfxq/...
+  -o build/cfx ./cmd/cfx
+build/cfx --version
+go test ./cmd/cfx/...
 ```
 
-`cfxq` builds with the copy of the CFX Go library in `go/`. Release builds use
+`cfx` builds with the copy of the CFX Go library in `go/`. Release builds use
 the same tag for the Go library and the C and C++ libraries.
 
 ## Source layout
@@ -258,14 +261,14 @@ parsing, mode selection, value conversion, and canonical output encoding.
 
 ## Formatting
 
-`cfxq fmt [--mode MODE] [--check] [--limit NAME=VALUE] [PATH]` writes
+`cfx fmt [--mode MODE] [--check] [--limit NAME=VALUE] [PATH]` writes
 formatted UTF-8 source to stdout. It never modifies files. Omit PATH or use
 `-` with an explicit mode for stdin. Auto mode selects by extension.
 
 ```sh
-cfxq fmt app.cfx > formatted.cfx
-cfxq fmt --check app.cfx
-printf 'port=8080\n' | cfxq fmt --mode cfx
+cfx fmt app.cfx > formatted.cfx
+cfx fmt --check app.cfx
+printf 'port=8080\n' | cfx fmt --mode cfx
 ```
 
 Formatting normalizes whitespace around single-line assignment operators in
@@ -273,7 +276,7 @@ CONF, INI and CFX. It preserves other layout, comments, literal spelling, BOM
 and line endings. Multiline assignments and inline contents are left alone.
 The output is reparsed and checked for equal values and assertions.
 `input-bytes` and `output-bytes` limits may be overridden with `--limit`.
-Use `cfxq -- fmt` to pass an ambiguous query argument.
+Use `cfx query -- fmt` to pass an ambiguous query argument.
 
 Normal formatting exits 0 on success and 2 on failure. With `--check`, exit
 0 means unchanged, 1 means formatting differs, and 2 means failure. Check mode
@@ -281,14 +284,14 @@ emits no source. Diagnostics go to stderr.
 
 ## Semantic diff
 
-`cfxq diff [--mode MODE] [--json] LEFT RIGHT` compares decoded values and
+`cfx diff [--mode MODE] [--json] LEFT RIGHT` compares decoded values and
 type assertions. Auto mode resolves each filename independently. At most one
 operand may be `-`, and stdin requires an explicit mode.
 
 ```sh
-cfxq diff old.cfx new.cfx
-cfxq diff --json old.conf new.cfx
-printf 'port = 8080\n' | cfxq diff --mode cfx app.cfx -
+cfx diff old.cfx new.cfx
+cfx diff --json old.conf new.cfx
+printf 'port = 8080\n' | cfx diff --mode cfx app.cfx -
 ```
 
 Exit 0 means equal, 1 means differences, and 2 means a usage or processing
@@ -320,4 +323,4 @@ values. Null has a JSON null value. Assertion sides are lowercase strings.
 Use repeatable `--limit NAME=VALUE` to bound `input-bytes` per operand,
 `visited-elements` for comparison work, `results` for change count, and
 `output-bytes` for the report. These use the same defaults and ceilings as
-the query command. Use `cfxq -- diff` to pass an ambiguous query argument.
+the query command. Use `cfx query -- diff` to pass an ambiguous query argument.

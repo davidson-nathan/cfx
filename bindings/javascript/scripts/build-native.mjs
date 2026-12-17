@@ -23,7 +23,7 @@ function argument(name) {
   return undefined;
 }
 
-const buildDir = resolve(argument("build-dir") ?? join(scriptDir, "..", "build"));
+const buildDir = resolve(argument("build-dir") ?? resolve(scriptDir, "../../../build/javascript/native"));
 
 function nodeIncludeDir() {
   const candidates = [];

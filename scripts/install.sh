@@ -139,8 +139,17 @@ uninstall_cfx() {
     command -v "$tool" >/dev/null 2>&1 || fail "Required command not found: $tool"
   done
 
+  if [ -f "$prefix/bin/cfx" ] && [ -f "$prefix/share/cfx/cli.cksum" ] &&
+    [ "$(cksum < "$prefix/bin/cfx")" = "$(cat "$prefix/share/cfx/cli.cksum")" ]; then
+    rm -f "$prefix/bin/cfx"
+  elif [ -e "$prefix/bin/cfx" ]; then
+    warn 'Leaving cfx executable without a matching installer checksum.'
+  fi
+  if [ -e "$prefix/bin/cfxq" ]; then
+    warn 'Leaving legacy cfxq executable. Remove it manually if it belongs to CFX.'
+  fi
+
   for file in \
-    "$prefix/bin/cfxq" \
     "$prefix/include/cfx.h" \
     "$prefix/include/cfx_version.h" \
     "$prefix/include/cfx_version_generated.h" \
@@ -413,7 +422,7 @@ if [ "$dry_run" -eq 1 ]; then
   section '03 / Dry-run execution plan'
   step 1 'Prepare and download'
   if [ "$dev_mode" -eq 1 ]; then
-    preview "Build C, C++, and cfxq from $repo_root into temporary staging"
+    preview "Build C, C++, and cfx from $repo_root into temporary staging"
   else
     preview "Download $url to a temporary directory"
   fi
@@ -481,7 +490,7 @@ if [ "$dev_mode" -eq 1 ]; then
     cmake --install "$build_directory/cpp" --config Release || exit 1
     sh tools/generate-version.sh go || exit 1
     CGO_ENABLED=0 go build -buildvcs=false -tags cfx_version_generated \
-      -ldflags="-s -w" -o "$package/bin/cfxq" ./cfxq || exit 1
+      -ldflags="-s -w" -o "$package/bin/cfx" ./cmd/cfx || exit 1
     cp LICENSE "$package/share/cfx/LICENSE" || exit 1
     if [ "$platform" = linux ]; then
       sh tools/prepare-file-type-assets.sh Linux "$package" || exit 1
@@ -508,7 +517,17 @@ fi
 step 3 'Install files'
 mkdir -p "$prefix" || fail "Cannot create $prefix. Choose a writable user directory."
 prefix=$(CDPATH='' cd -P "$prefix" && pwd -P)
+if [ -e "$prefix/bin/cfx" ]; then
+  [ -f "$prefix/bin/cfx" ] && [ -f "$prefix/share/cfx/cli.cksum" ] &&
+    [ "$(cksum < "$prefix/bin/cfx")" = "$(cat "$prefix/share/cfx/cli.cksum")" ] ||
+    fail 'Existing cfx is not recognized as installer-owned. Move it before installing.'
+fi
 cp -R "$package/." "$prefix/" || fail "Cannot copy files to $prefix."
+mkdir -p "$prefix/share/cfx"
+cksum < "$prefix/bin/cfx" > "$prefix/share/cfx/cli.cksum"
+if [ -e "$prefix/bin/cfxq" ]; then
+  warn 'Legacy cfxq was retained. Remove it manually if it belongs to CFX.'
+fi
 ok "Files installed in $prefix."
 
 shell_quote() {
@@ -598,5 +617,5 @@ info 'For a POSIX-compatible shell, activate CFX with:'
 printf '    . '
 shell_quote "$env_file"
 printf '\n'
-info 'Then try: cfxq --help'
+info 'Then try: cfx --help'
 printf '\n'

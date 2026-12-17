@@ -68,7 +68,7 @@
           "type": "string",
           "scope": "machine",
           "default": "",
-          "description": "Path to cfxq. Leave blank to use the bundled executable when available or search PATH."
+          "description": "Path to cfx. Leave blank to use the bundled executable when available or search PATH."
         }
       }
     },

@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/nathansandev/cfx/cfxq/query"
+	"github.com/nathansandev/cfx/cmd/cfx/query"
 )
 
 func FuzzCanonicalRoundTrip(f *testing.F) {

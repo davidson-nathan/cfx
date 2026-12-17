@@ -200,7 +200,7 @@ func TestClosedGrammarAndDiagnosticSpans(t *testing.T) {
 	if !ok {
 		t.Fatalf("error type = %T", err)
 	}
-	if qerr.Span.Line != 2 || qerr.Span.Column != 3 || !strings.HasPrefix(err.Error(), "cfxq: parse at byte ") {
+	if qerr.Span.Line != 2 || qerr.Span.Column != 3 || !strings.HasPrefix(err.Error(), "cfx: parse at byte ") {
 		t.Fatalf("diagnostic = %#v, %v", qerr, err)
 	}
 }

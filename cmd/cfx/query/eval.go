@@ -32,7 +32,7 @@ func Evaluate(src string, input Value, limits Limits) ([]Value, error) {
 
 func (p *Program) Evaluate(input Value) ([]Value, error) {
 	if p == nil || p.root == nil {
-		return nil, fmt.Errorf("cfxq: query is not initialized")
+		return nil, fmt.Errorf("cfx: query is not initialized")
 	}
 	e := &evaluator{src: p.source, limits: p.limits.normalized()}
 	out, err := e.eval(p.root, input)
@@ -60,7 +60,7 @@ func (p *Program) IsIdentity() bool {
 // rejected before evaluation. Single-step paths (., .key, .["key"]) remain valid.
 func (p *Program) CheckNestedPaths(allowed bool) error {
 	if p == nil || p.root == nil {
-		return fmt.Errorf("cfxq: query is not initialized")
+		return fmt.Errorf("cfx: query is not initialized")
 	}
 	if allowed {
 		return nil
@@ -94,7 +94,7 @@ func rejectNestedPaths(n *node) error {
 
 func (p *Program) CheckOutput(values []Value) error {
 	if p == nil {
-		return fmt.Errorf("cfxq: query is not initialized")
+		return fmt.Errorf("cfx: query is not initialized")
 	}
 	limit := p.limits.normalized().OutputBytes
 	var used int64

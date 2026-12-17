@@ -57,7 +57,7 @@ jobs:
       runner: ${{ matrix.os }}
 
   build-library:
-    name: Build library and cfxq (${{ matrix.os }})
+    name: Build library and cfx (${{ matrix.os }})
     needs: [version, test-cross-language]
     env:
       CFX_VERSION_TAG: ${{ needs.version.outputs.tag }}
@@ -101,7 +101,7 @@ jobs:
           go-version: "1.21.x"
           cache: false
 
-      - name: Build and package the libraries and cfxq
+      - name: Build and package the libraries and cfx
         if: matrix.asset != ''
         shell: bash
         env:
@@ -124,7 +124,7 @@ jobs:
           sh tools/generate-version.sh go
           mkdir -p build/staging/sdk/bin build/staging/sdk/share/cfx build/packages/sdk
           if [[ "$RUNNER_OS" == Windows ]]; then exe_suffix=.exe; else exe_suffix=; fi
-          CGO_ENABLED=0 go build -tags cfx_version_generated -ldflags="-s -w" -o "build/staging/sdk/bin/cfxq$exe_suffix" ./cfxq
+          CGO_ENABLED=0 go build -tags cfx_version_generated -ldflags="-s -w" -o "build/staging/sdk/bin/cfx$exe_suffix" ./cmd/cfx
           cp LICENSE build/staging/sdk/share/cfx/LICENSE
           sh tools/prepare-file-type-assets.sh "$RUNNER_OS" build/staging/sdk
 
@@ -174,11 +174,11 @@ jobs:
       - name: Build Python wheel and native Node module
         shell: bash
         run: |
-          python -m pip wheel --no-deps ./bindings/python -w build/python/wheels
-          node bindings/javascript/scripts/build-native.mjs --build-dir build/node
+          python -m pip wheel --no-deps ./bindings/python -w build/packages/python
+          node bindings/javascript/scripts/build-native.mjs --build-dir build/javascript/native
           platform=$(node -p "process.platform + '-' + process.arch")
           mkdir -p "build/node/modules/$platform"
-          cp "$(find build/node -name cfx_napi.node -print -quit)" "build/node/modules/$platform/"
+          cp "$(find build/javascript/native -name cfx_napi.node -print -quit)" "build/node/modules/$platform/"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-${{ matrix.os }}
@@ -187,7 +187,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cfx-wheel-${{ matrix.os }}
-          path: build/python/wheels/*.whl
+          path: build/packages/python/*.whl
           if-no-files-found: error
 
   build-linux-sdk:
@@ -264,15 +264,15 @@ jobs:
           sh /src/tools/generate-version.sh go
           mkdir -p "$prefix/bin" "$prefix/share/cfx"
           CGO_ENABLED=0 go build -buildvcs=false -tags cfx_version_generated -ldflags="-s -w" \
-            -o "$prefix/bin/cfxq" ./cfxq
+            -o "$prefix/bin/cfx" ./cmd/cfx
           cp /src/LICENSE "$prefix/share/cfx/LICENSE"
           sh /src/tools/prepare-file-type-assets.sh Linux "$prefix"
 
           printf 'port = 8080\n' > /tmp/cfx-valid.conf
-          "$prefix/bin/cfxq" --mode cfx empty - < /tmp/cfx-valid.conf
+          "$prefix/bin/cfx" validate --mode cfx - < /tmp/cfx-valid.conf
           printf 'port = 1\nport = 2\n' > /tmp/cfx-duplicate.conf
           set +e
-          "$prefix/bin/cfxq" --mode cfx empty - < /tmp/cfx-duplicate.conf
+          "$prefix/bin/cfx" validate --mode cfx - < /tmp/cfx-duplicate.conf
           status=$?
           set -e
           if [ "$status" -ne 1 ]; then
@@ -351,11 +351,11 @@ jobs:
         with:
           name: cfx-wheel-${{ matrix.os }}
           path: dist
-      - name: Verify platform VSIX and run its bundled cfxq
+      - name: Verify platform VSIX and run its bundled cfx
         shell: bash
         env:
           RELEASE_TAG: ${{ needs.version.outputs.tag }}
-        run: python tools/verify-vsix.py dist "${RELEASE_TAG#v}" build/verify-vsix
+        run: python tools/verify-vsix.py dist "${RELEASE_TAG#v}" build/tests/verify-vsix
       - name: Install locked TypeScript compiler
         run: npm --prefix bindings/javascript ci --ignore-scripts
       - name: Run examples using installed packages outside the checkout
@@ -423,7 +423,7 @@ jobs:
           cd release-assets
           sha256sum -- * > SHA256SUMS
           notes="$RUNNER_TEMP/release-notes.md"
-          downloads="SDK archives include cfxq, C and C++ libraries, headers and CMake files. Wheels include the C runtime. Verify downloads with SHA256SUMS."
+          downloads="SDK archives include cfx, C and C++ libraries, headers and CMake files. Wheels include the C runtime. Verify downloads with SHA256SUMS."
           if grep -q '[^[:space:]]' "$notes"; then
             printf '\n## Downloads\n\n%s\n' "$downloads" >> "$notes"
             args=(--notes-file "$notes")

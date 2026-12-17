@@ -2,7 +2,7 @@
 
 Write **CFX (Config Format eXtended)** files with syntax highlighting, contextual
 completions, and formatting. The CFX parser checks your configuration as you type
-using the bundled `cfxq` executable.
+using the bundled `cfx` executable.
 
 [Language specification](https://github.com/nathansandev/cfx/blob/main/docs/cfx-language-specification.md) · [Install CFX](https://github.com/nathansandev/cfx#install) · [Report an issue](https://github.com/nathansandev/cfx/issues)
 
@@ -69,7 +69,7 @@ Run **CFX: Validate Document** from the Command Palette to check the current
 file. Open **Problems** to read parser errors. For example, changing
 `port:int = 8080` to `port:int = "8080"` produces a type mismatch.
 
-Validation uses the `cfxq` executable bundled with the extension on Linux x64
+Validation uses the `cfx` executable bundled with the extension on Linux x64
 and ARM64, macOS Intel and Apple silicon, and Windows x64. VS Code selects the
 matching package for your platform. Linux packages are shared by Debian,
 Fedora, and other glibc-based distributions. To use another installation, set
@@ -81,7 +81,7 @@ executable is unavailable or times out, manual validation reports the problem.
 Automatic validation stays quiet until the executable works again.
 
 Run **Format Document** to format the current unsaved CFX text using
-`cfxq fmt`. The bundled executable or configured override supplies the
+`cfx fmt`. The bundled executable or configured override supplies the
 formatting rules. If the executable fails, times out, or the document changes
 during formatting, the extension leaves the document unchanged. Completions
 continue to use the editor's lightweight scanner.
@@ -98,3 +98,5 @@ between fields.
 | `cfx-section` | Section header |
 | `cfx-array-table` | Array of tables header |
 | `cfx-multiline` | Triple-quoted string |
+
+Custom `cfx.executable` paths must point to a compatible `cfx` executable.

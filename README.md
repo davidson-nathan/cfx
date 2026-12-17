@@ -59,18 +59,18 @@ with parse_file("service.cfx") as config:
 
 ### Query the same file from the command line
 
-The [native SDK](#native-sdk) includes `cfxq`. In a POSIX shell, select the
+The [native SDK](#native-sdk) includes `cfx`. In a POSIX shell, select the
 port and write it as a standalone configuration entry.
 
 ```sh
-cfxq '{port: .service.port}' service.cfx
+cfx query '{port: .service.port}' service.cfx
 ```
 
 ```cfx
 port = 8080
 ```
 
-See the [cfxq guide](cfxq/README.md) for filters, transformations, and output formats.
+See the [cfx guide](cmd/cfx/README.md) for filters, transformations, and output formats.
 
 ## Install
 
@@ -103,7 +103,7 @@ python -m pip install "cfx @ git+https://github.com/nathansandev/cfx.git@v0.2.0#
 
 ### Native SDK
 
-The installers download `cfxq`, the C and C++ libraries, headers, and CMake
+The installers download `cfx`, the C and C++ libraries, headers, and CMake
 package files. Linux SDKs also include pkg-config metadata. See the
 [release guide](docs/releases.md) for available archives.
 
@@ -173,7 +173,7 @@ code --install-extension nathansan.cfx
 ```
 
 Open a `.cfx` file for syntax highlighting, completions, and snippets.
-Run **CFX: Validate Document** to check the file with the bundled `cfxq`,
+Run **CFX: Validate Document** to check the file with the bundled `cfx`,
 or **Format Document** to normalize spacing.
 
 See the [extension guide](editors/vscode/README.md) for examples,
@@ -182,32 +182,30 @@ See the [extension guide](editors/vscode/README.md) for examples,
 
 ## Build and test
 
-The full suite requires Bash, C17 and C++20 compilers, CMake 3.20+, Go 1.21+,
-Rust, Python 3.9+, and Node.js 20+. From the repository root, install TypeScript
-for the JavaScript type checks and run the suite.
+Run these commands from the repository root. First, install the JavaScript
+development dependencies, including TypeScript for the type checks. This step
+does not run tests.
 
 ```sh
 npm --prefix bindings/javascript ci --ignore-scripts
+```
+
+To run only the JavaScript cross-language checks, use
+
+```sh
+./tools/test-cross-language.sh --target javascript
+```
+
+To run the cross-language checks for all six implementations (Go, C, C++, Rust,
+Python, and JavaScript), use the script without a target. This requires Bash,
+C17 and C++20 compilers, CMake 3.20+, Go 1.21+, Rust, Python 3.9+, and Node.js 20+.
+
+```sh
 ./tools/test-cross-language.sh
 ```
 
-The suite tests all six interfaces against shared fixtures, checks release and
-development versions, and writes results to `build/cross-language-tests/report.json`.
-See the [test script](tools/test-cross-language.sh) for options to select a
-language or change the report path.
+To run all project test suites, including the native and CLI tests, use
 
-For the native suites, cfxq, and cross-language checks together, run
-`make test-all`. The command runs all suites, prints a compact status and
-duration for each, and exits unsuccessfully if any suite fails. Use
-`make test-all VERBOSE=1` to display native output as it runs. Full suite logs,
-an aggregate JSON result, and a Markdown summary are written to
-`build/test-logs/`. Cross-language target logs are stored under
-`build/cross-language-tests/run.*/logs/`.
-
-GitHub Actions publishes a job summary and a downloadable report artifact for
-each runner, including available logs on failure. Windows uses its existing
-native test paths and does not run the shared cross-language orchestrator.
-
-To reproduce the Linux release jobs locally, run `make ci`. This builds Linux
-packages and validates the VSIX under `build/ci/`. The default version is
-`0.2.0`.
+```sh
+make test-all
+```

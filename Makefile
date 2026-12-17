@@ -2,6 +2,7 @@
 # CMake, Go, Cargo, npm, and Python remain the underlying build systems.
 
 BUILD_DIR ?= build
+export CARGO_TARGET_DIR := $(abspath $(BUILD_DIR))/rust
 CMAKE_CONFIG ?= Release
 PYTHON ?= python3
 NPM ?= npm
@@ -10,9 +11,9 @@ VERBOSE ?= 0
 
 .DEFAULT_GOAL := help
 .PHONY: help build build-all \
-	build-c build-cpp build-go build-rust build-cfxq build-javascript build-python \
-	test test-all test-c test-cpp test-go test-rust test-cfxq test-python test-javascript \
-	c cpp go rust cfxq javascript python cross-test version-test ci \
+	build-c build-cpp build-go build-rust build-cfx build-javascript build-python \
+	test test-all test-c test-cpp test-go test-rust test-cfx test-python test-javascript \
+	c cpp go rust cfx javascript python cross-test version-test ci \
 	npm npm-install npm-build npm-test npm-package \
 	vscode vscode-install vscode-package vscode-package-all vscode-dev \
 	python-wheel release release-package clean
@@ -20,7 +21,7 @@ VERBOSE ?= 0
 help: ## List available targets
 	@awk 'BEGIN { FS = ":.*##"; print "CFX build targets:" } /^[a-zA-Z0-9_%-]+:.*##/ { printf "  %-24s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 
-build: build-c build-cpp build-go build-rust build-cfxq ## Build C, C++, Go, Rust, and cfxq
+build: build-c build-cpp build-go build-rust build-cfx ## Build C, C++, Go, Rust, and cfx
 
 build-all: build build-javascript build-python vscode-package ## Build every local library, binding, and VS Code package
 
@@ -38,23 +39,23 @@ build-go: ## Build the Go libraries and command-line tool
 build-rust: ## Build the Rust crate
 	cargo build --manifest-path rust/Cargo.toml
 
-build-cfxq: ## Build cfxq into build/bin
+build-cfx: ## Build cfx into build/bin
 	mkdir -p $(BUILD_DIR)/bin
-	go build -o $(BUILD_DIR)/bin/cfxq ./cfxq
+	go build -o $(BUILD_DIR)/bin/cfx ./cmd/cfx
 
 build-javascript: npm-install ## Build the JavaScript native addon
-	$(NPM) --prefix bindings/javascript run build:native
+	$(NPM) --prefix bindings/javascript run build:native -- --build-dir "$(abspath $(BUILD_DIR))/javascript/native"
 
 build-python: python-wheel ## Build the Python wheel with its native C library
 
-test: test-all ## Run all language suites and cfxq tests
+test: test-all ## Run all language suites and cfx tests
 
 test-all: ## Run all suites with a compact summary (VERBOSE=1 streams output)
-	@$(PYTHON) tools/test-report.py local --directory "$(BUILD_DIR)/test-logs" \
+	@$(PYTHON) tools/test-report.py local --directory "$(BUILD_DIR)/tests/logs" \
 		--build-dir "$(BUILD_DIR)" --config "$(CMAKE_CONFIG)" --make "$(MAKE)" $(if $(filter 1,$(VERBOSE)),--verbose,)
 
 cross-test: ## Run the shared C, C++, Go, Rust, Python, and JavaScript fixture suite
-	CFX_TEST_VERBOSE=$(VERBOSE) ./tools/test-cross-language.sh --work-dir "$(BUILD_DIR)/cross-language-tests" --report "$(BUILD_DIR)/cross-language-tests/report.json"
+	CFX_TEST_VERBOSE=$(VERBOSE) ./tools/test-cross-language.sh --work-dir "$(BUILD_DIR)/tests/cross-language" --report "$(BUILD_DIR)/tests/cross-language/report.json"
 
 test-c: build-c ## Build and run C tests
 	ctest --test-dir $(BUILD_DIR)/c -C $(CMAKE_CONFIG) --output-on-failure
@@ -68,8 +69,8 @@ test-go: ## Run Go tests
 test-rust: ## Run Rust tests
 	cargo test --manifest-path rust/Cargo.toml $(if $(filter 1,$(VERBOSE)),-- --nocapture,)
 
-test-cfxq: ## Run cfxq command-line tests
-	go test -count=1 ./cfxq/...
+test-cfx: ## Run cfx command-line tests
+	go test -count=1 ./cmd/cfx/...
 
 test-python: ## Run the shared Python fixture suite
 	./tools/test-cross-language.sh --target python
@@ -87,7 +88,7 @@ go: build-go ## Alias for the Go build
 
 rust: build-rust ## Alias for the Rust build
 
-cfxq: build-cfxq ## Alias for the cfxq build
+cfx: build-cfx ## Alias for the cfx build
 
 javascript: build-javascript ## Alias for the JavaScript native addon build
 
@@ -129,9 +130,9 @@ vscode-package-all: vscode-install ## Package VSIX files for Linux, macOS, and W
 vscode-dev: ## Open the extension in a VS Code Extension Development Host
 	code --extensionDevelopmentPath="$(CURDIR)/editors/vscode"
 
-python-wheel: ## Build a Python wheel into build/python/wheels
-	mkdir -p $(BUILD_DIR)/python/wheels
-	$(PYTHON) -m pip wheel --no-deps ./bindings/python --wheel-dir $(BUILD_DIR)/python/wheels
+python-wheel: ## Build a Python wheel into build/packages/python
+	mkdir -p $(BUILD_DIR)/packages/python
+	$(PYTHON) -m pip wheel --no-deps ./bindings/python --wheel-dir $(BUILD_DIR)/packages/python
 
 release: release-package ## Assemble distribution packages from prepared native modules
 

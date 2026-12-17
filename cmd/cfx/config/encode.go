@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/nathansandev/cfx/cfxq/query"
+	"github.com/nathansandev/cfx/cmd/cfx/query"
 	cfx "github.com/nathansandev/cfx/go"
 )
 

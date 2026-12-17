@@ -10,9 +10,9 @@ const { formatText, minimalEdit } = require('../format');
 test('shared formatter fixtures match CLI and editor text', async () => {
   const root = path.resolve(__dirname, '../../..');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cfx-format-'));
-  const cli = path.join(dir, process.platform === 'win32' ? 'cfxq.exe' : 'cfxq');
+  const cli = path.join(dir, process.platform === 'win32' ? 'cfx.exe' : 'cfx');
   try {
-    const build = spawnSync('go', ['build', '-o', cli, './cfxq'], { cwd: root, encoding: 'utf8' });
+    const build = spawnSync('go', ['build', '-o', cli, './cmd/cfx'], { cwd: root, encoding: 'utf8' });
     assert.equal(build.status, 0, build.stderr);
     const fixtures = [];
     for (const mode of ['conf', 'ini', 'cfx']) {

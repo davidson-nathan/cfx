@@ -10,24 +10,29 @@ function fakeProcess() {
   const child = new EventEmitter();
   child.stdin = new PassThrough();
   child.stderr = new PassThrough();
+  child.stdout = new PassThrough();
   child.kill = signal => { child.killed = true; child.signal = signal; return true; };
   return child;
 }
 
 test('validates the supplied unsaved text and distinguishes parser and process failures', async () => {
   for (const [code, stderr, kind] of [
-    [0, '', 'valid'], [1, 'cfxq: 2:1: duplicate assignment key "a"\n', 'invalid'],
-    [1, 'cfxq: input error: broken pipe', 'failed'], [2, '', 'failed']
+    [0, '', 'valid'], [1, 'cfx: 2:1: duplicate assignment key "a"\n', 'invalid'],
+    [1, 'cfx: input error: broken pipe', 'failed'], [2, '', 'failed']
   ]) {
     const child = fakeProcess();
     let input = '';
     child.stdin.on('data', chunk => { input += chunk; });
-    const job = validateText('/custom/cfxq', 'unsaved = 1', { spawnProcess(command, args) {
-      assert.equal(command, '/custom/cfxq');
-      assert.deepEqual(args, ['--mode', 'cfx', 'empty', '-']);
+    const job = validateText('/custom/cfx', 'unsaved = 1', { spawnProcess(command, args) {
+      assert.equal(command, '/custom/cfx');
+      assert.deepEqual(args, ['validate', '--mode', 'cfx', '--json', '-']);
       return child;
     } });
-    child.stderr.write(stderr);
+    if (code === 0) child.stdout.write(JSON.stringify({ valid: true }));
+    else if (kind === 'invalid') child.stdout.write(JSON.stringify({ valid: false, diagnostics: [
+      { position: { line: 2, column: 1 }, message: 'duplicate assignment key "a"' }
+    ] }));
+    else child.stderr.write(stderr);
     child.emit('close', code);
     assert.equal((await job.promise).kind, kind);
     assert.equal(input, 'unsaved = 1');
@@ -49,4 +54,21 @@ test('missing executable, cancellation and timeout are distinct', async () => {
   const timeout = validateText('slow', '', { timeout: 10, spawnProcess: () => slow });
   assert.equal((await timeout.promise).kind, 'timeout');
   assert.equal(slow.signal, 'SIGKILL');
+});
+
+test('oversized diagnostic output remains visible without retaining the entire response', async () => {
+  const child = fakeProcess();
+  const job = validateText('cfx', '', { spawnProcess: () => child });
+  child.stdout.write('{"valid":false,"diagnostics":[{"message":"' + 'x'.repeat(65536));
+  child.stdout.write('x'.repeat(65536) + '"}]}');
+  child.emit('close', 1);
+  const result = await job.promise;
+  assert.equal(result.kind, 'invalid');
+  assert.match(result.message, /exceeded the display limit/);
+
+  const successful = fakeProcess();
+  const other = validateText('cfx', '', { spawnProcess: () => successful });
+  successful.stdout.write(' '.repeat(65536) + '{"valid":true}');
+  successful.emit('close', 0);
+  assert.equal((await other.promise).kind, 'failed');
 });

@@ -1,5 +1,4 @@
-// Package format formats source trivia while preserving configuration semantics.
-package format
+package main
 
 import (
 	"bytes"
@@ -8,10 +7,10 @@ import (
 	cfx "github.com/nathansandev/cfx/go"
 )
 
-// Format accepts UTF-8 source and a concrete mode in opts. It normalizes
+// formatSource accepts UTF-8 source and a concrete mode in opts. It normalizes
 // spacing around single-line assignment operators. Other layout is retained.
 // Parser and output limits in opts apply. Errors return no output.
-func Format(source []byte, opts cfx.Options) ([]byte, error) {
+func formatSource(source []byte, opts cfx.Options) ([]byte, error) {
 	doc, err := cfx.ParseSyntaxBytes(source, opts)
 	if err != nil {
 		return nil, err

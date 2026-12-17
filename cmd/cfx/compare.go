@@ -1,5 +1,4 @@
-// Package diff compares configuration values and assertion metadata.
-package diff
+package main
 
 import (
 	"encoding/json"
@@ -9,22 +8,22 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/nathansandev/cfx/cfxq/config"
-	"github.com/nathansandev/cfx/cfxq/query"
+	"github.com/nathansandev/cfx/cmd/cfx/config"
+	"github.com/nathansandev/cfx/cmd/cfx/query"
 	cfx "github.com/nathansandev/cfx/go"
 )
 
-// Limits bounds comparison work and the number of reported changes.
-type Limits struct{ Visited, Changes int64 }
+// diffLimits bounds comparison work and the number of reported changes.
+type diffLimits struct{ Visited, Changes int64 }
 
-// Value is the lossless JSON representation of a configuration value.
-type Value struct {
+// diffValue is the lossless JSON representation of a configuration value.
+type diffValue struct {
 	Kind  string `json:"kind"`
 	Value any    `json:"value"`
 }
 
-// Change describes a value or assertion change. A nil side is absent.
-type Change struct {
+// diffChange describes a value or assertion change. A nil side is absent.
+type diffChange struct {
 	Kind   string `json:"kind"`
 	Op     string `json:"op"`
 	Path   []any  `json:"path"`
@@ -32,15 +31,15 @@ type Change struct {
 	After  any    `json:"after,omitempty"`
 }
 
-type Result struct {
-	Version int      `json:"version"`
-	Changes []Change `json:"changes"`
+type diffResult struct {
+	Version int          `json:"version"`
+	Changes []diffChange `json:"changes"`
 }
 
 type comparison struct {
-	limits  Limits
+	limits  diffLimits
 	visited int64
-	changes []Change
+	changes []diffChange
 }
 
 func (c *comparison) visit() error {
@@ -51,7 +50,7 @@ func (c *comparison) visit() error {
 	return nil
 }
 
-func (c *comparison) add(change Change) error {
+func (c *comparison) add(change diffChange) error {
 	if int64(len(c.changes)) >= c.limits.Changes {
 		return fmt.Errorf("diff results limit exceeded")
 	}
@@ -59,14 +58,14 @@ func (c *comparison) add(change Change) error {
 	return nil
 }
 
-func child(path []any, part any) []any {
+func diffChild(path []any, part any) []any {
 	p := make([]any, len(path)+1)
 	copy(p, path)
 	p[len(path)] = part
 	return p
 }
 
-func keys(a, b map[string]query.Value) []string {
+func diffKeys(a, b map[string]query.Value) []string {
 	set := make(map[string]struct{}, len(a)+len(b))
 	for k := range a {
 		set[k] = struct{}{}
@@ -83,52 +82,52 @@ func keys(a, b map[string]query.Value) []string {
 }
 
 // encode also charges traversal for entire added, removed or replaced subtrees.
-func (c *comparison) encode(v query.Value) (Value, error) {
+func (c *comparison) encode(v query.Value) (diffValue, error) {
 	if err := c.visit(); err != nil {
-		return Value{}, err
+		return diffValue{}, err
 	}
 	switch v.Kind {
 	case query.NullKind:
-		return Value{"null", nil}, nil
+		return diffValue{"null", nil}, nil
 	case query.BoolKind:
-		return Value{"boolean", v.Bool}, nil
+		return diffValue{"boolean", v.Bool}, nil
 	case query.StringKind:
-		return Value{"string", v.String}, nil
+		return diffValue{"string", v.String}, nil
 	case query.NumberKind:
 		if v.Number.Integer {
-			return Value{"integer", strconv.FormatInt(v.Number.Int, 10)}, nil
+			return diffValue{"integer", strconv.FormatInt(v.Number.Int, 10)}, nil
 		}
 		if math.IsInf(v.Number.Float, 0) || math.IsNaN(v.Number.Float) {
-			return Value{}, fmt.Errorf("non-finite float")
+			return diffValue{}, fmt.Errorf("non-finite float")
 		}
-		return Value{"float", fmt.Sprintf("%016x", math.Float64bits(v.Number.Float))}, nil
+		return diffValue{"float", fmt.Sprintf("%016x", math.Float64bits(v.Number.Float))}, nil
 	case query.ArrayKind:
-		out := make([]Value, len(v.Array))
+		out := make([]diffValue, len(v.Array))
 		for i, x := range v.Array {
 			y, err := c.encode(x)
 			if err != nil {
-				return Value{}, err
+				return diffValue{}, err
 			}
 			out[i] = y
 		}
-		return Value{"array", out}, nil
+		return diffValue{"array", out}, nil
 	case query.ObjectKind:
-		out := make(map[string]Value, len(v.Object))
+		out := make(map[string]diffValue, len(v.Object))
 		for _, k := range query.Keys(v) {
 			y, err := c.encode(v.Object[k])
 			if err != nil {
-				return Value{}, err
+				return diffValue{}, err
 			}
 			out[k] = y
 		}
-		return Value{"table", out}, nil
+		return diffValue{"table", out}, nil
 	default:
-		return Value{}, fmt.Errorf("unsupported value kind %d", v.Kind)
+		return diffValue{}, fmt.Errorf("unsupported value kind %d", v.Kind)
 	}
 }
 
 func (c *comparison) change(path []any, a query.Value, aOK bool, b query.Value, bOK bool) error {
-	ch := Change{Kind: "value", Path: path, Op: "replace"}
+	ch := diffChange{Kind: "value", Path: path, Op: "replace"}
 	if !aOK {
 		ch.Op = "add"
 	}
@@ -161,10 +160,10 @@ func (c *comparison) compare(path []any, a, b query.Value) error {
 	}
 	switch a.Kind {
 	case query.ObjectKind:
-		for _, k := range keys(a.Object, b.Object) {
+		for _, k := range diffKeys(a.Object, b.Object) {
 			x, ax := a.Object[k]
 			y, by := b.Object[k]
-			p := child(path, k)
+			p := diffChild(path, k)
 			if !ax || !by {
 				if err := c.change(p, x, ax, y, by); err != nil {
 					return err
@@ -179,7 +178,7 @@ func (c *comparison) compare(path []any, a, b query.Value) error {
 			n = len(b.Array)
 		}
 		for i := 0; i < n; i++ {
-			p := child(path, i)
+			p := diffChild(path, i)
 			if i >= len(a.Array) {
 				if err := c.change(p, query.Value{}, false, b.Array[i], true); err != nil {
 					return err
@@ -248,17 +247,17 @@ func comparePath(a, b []any) int {
 	return 0
 }
 
-// Compare reports changes in deterministic path order. Inputs are never modified.
-func Compare(a, b *config.Document, limits Limits) (Result, error) {
+// compareDocuments reports changes in deterministic path order. Inputs are never modified.
+func compareDocuments(a, b *config.Document, limits diffLimits) (diffResult, error) {
 	if a == nil || b == nil {
-		return Result{}, fmt.Errorf("nil document")
+		return diffResult{}, fmt.Errorf("nil document")
 	}
 	if limits.Visited <= 0 || limits.Changes <= 0 {
-		return Result{}, fmt.Errorf("positive diff limits required")
+		return diffResult{}, fmt.Errorf("positive diff limits required")
 	}
-	c := comparison{limits: limits, changes: []Change{}}
+	c := comparison{limits: limits, changes: []diffChange{}}
 	if err := c.compare([]any{}, a.Root, b.Root); err != nil {
-		return Result{}, err
+		return diffResult{}, err
 	}
 	paths := make(map[string]struct{}, len(a.Assertions)+len(b.Assertions))
 	for k := range a.Assertions {
@@ -275,7 +274,7 @@ func Compare(a, b *config.Document, limits Limits) (Result, error) {
 	sort.Strings(ordered)
 	for _, k := range ordered {
 		if err := c.visit(); err != nil {
-			return Result{}, err
+			return diffResult{}, err
 		}
 		x, ax := a.Assertions[k]
 		y, by := b.Assertions[k]
@@ -285,9 +284,9 @@ func Compare(a, b *config.Document, limits Limits) (Result, error) {
 		}
 		p, err := cfx.ParseAssertionPath(k)
 		if err != nil {
-			return Result{}, err
+			return diffResult{}, err
 		}
-		ch := Change{Kind: "assertion", Op: "replace", Path: p}
+		ch := diffChange{Kind: "assertion", Op: "replace", Path: p}
 		if ax {
 			ch.Before = x
 		} else {
@@ -299,7 +298,7 @@ func Compare(a, b *config.Document, limits Limits) (Result, error) {
 			ch.Op = "remove"
 		}
 		if err := c.add(ch); err != nil {
-			return Result{}, err
+			return diffResult{}, err
 		}
 	}
 	sort.Slice(c.changes, func(i, j int) bool {
@@ -309,11 +308,11 @@ func Compare(a, b *config.Document, limits Limits) (Result, error) {
 		}
 		return a.Kind < b.Kind
 	})
-	return Result{Version: 1, Changes: c.changes}, nil
+	return diffResult{Version: 1, Changes: c.changes}, nil
 }
 
-// HumanPath renders keys and indexes without disclosing values.
-func HumanPath(path []any) string {
+// humanDiffPath renders keys and indexes without disclosing values.
+func humanDiffPath(path []any) string {
 	var b strings.Builder
 	b.WriteByte('$')
 	for _, part := range path {

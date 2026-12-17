@@ -8,12 +8,11 @@ import (
 	"os"
 	"strings"
 
-	"github.com/nathansandev/cfx/cfxq/config"
-	semanticdiff "github.com/nathansandev/cfx/cfxq/diff"
-	"github.com/nathansandev/cfx/cfxq/query"
+	"github.com/nathansandev/cfx/cmd/cfx/config"
+	"github.com/nathansandev/cfx/cmd/cfx/query"
 )
 
-const diffUsage = `Usage: cfxq diff [--mode MODE] [--json] [--limit NAME=VALUE] LEFT RIGHT
+const diffUsage = `Usage: cfx diff [--mode MODE] [--json] [--limit NAME=VALUE] LEFT RIGHT
 
 Compare configuration values and assertions. Auto mode resolves each file
 independently by extension. One operand may be - for stdin with an explicit mode.
@@ -26,7 +25,7 @@ Exit 0 means equal, 1 means differences, and 2 means failure.
 `
 
 func runDiff(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	fail := func(err error) int { fmt.Fprintf(stderr, "cfxq: %v\n", err); return 2 }
+	fail := func(err error) int { fmt.Fprintf(stderr, "cfx: %v\n", err); return 2 }
 	mode := config.ModeAuto
 	jsonOutput, help, options := false, false, true
 	seen := map[string]bool{}
@@ -134,7 +133,7 @@ func runDiff(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return fail(fmt.Errorf("%s: %w", path, err))
 		}
 	}
-	result, err := semanticdiff.Compare(docs[0], docs[1], semanticdiff.Limits{Visited: l.VisitedElements, Changes: l.Results})
+	result, err := compareDocuments(docs[0], docs[1], diffLimits{Visited: l.VisitedElements, Changes: l.Results})
 	if err != nil {
 		return fail(err)
 	}
@@ -157,7 +156,7 @@ func runDiff(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		output.WriteString("]}\n")
 	} else {
 		for _, change := range result.Changes {
-			fmt.Fprintf(&output, "%s %s %s\n", change.Kind, change.Op, semanticdiff.HumanPath(change.Path))
+			fmt.Fprintf(&output, "%s %s %s\n", change.Kind, change.Op, humanDiffPath(change.Path))
 			if int64(output.Len()) > l.OutputBytes {
 				return fail(fmt.Errorf("diff output byte limit exceeded"))
 			}

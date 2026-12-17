@@ -2,13 +2,13 @@ package main
 
 import (
 	"bytes"
-	"github.com/nathansandev/cfx/cfxq/internal/formatfixtures"
+	"github.com/nathansandev/cfx/cmd/cfx/internal/fixtures"
 	"strings"
 	"testing"
 )
 
 func TestFmtGolden(t *testing.T) {
-	cases, err := formatfixtures.Read("../tests/fixtures/format")
+	cases, err := fixtures.Read("../../tests/fixtures/format")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -69,13 +69,13 @@ class ReporterTests(unittest.TestCase):
 
     def test_local_runs_all_suites_and_rejects_stale_report(self):
         build = self.directory / "build"
-        cross = build / "cross-language-tests" / "report.json"
+        cross = build / "tests" / "cross-language" / "report.json"
         cross.parent.mkdir(parents=True)
         cross.write_text(json.dumps({
             "status": "passed", "fixture_case_count": 1, "targets_requested": ["c"],
             "implementations": {"c": {"status": "passed"}},
         }))
-        logs = build / "test-logs"
+        logs = build / "tests" / "logs"
         called = []
 
         def fake_run(name, directory, command, verbose, env):

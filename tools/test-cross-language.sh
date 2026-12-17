@@ -16,8 +16,8 @@ Options:
                      Without --target, all six targets are required.
                      Every selected target runs the same complete shared case list.
   --report <path>   Write the aggregate JSON report to this path
-                     (default: build/cross-language-tests/report.json).
-  --work-dir <path> Build and log directory (default: build/cross-language-tests).
+                     (default: build/tests/cross-language/report.json).
+  --work-dir <path> Build and log directory (default: build/tests/cross-language).
   -h, --help        Show this help.
 
 Exit status is non-zero when any selected target is unavailable, fails to
@@ -89,7 +89,7 @@ for target in "${TARGETS[@]}"; do
 done
 
 if [[ -z "$WORK_DIR" ]]; then
-	WORK_DIR=$REPO_ROOT/build/cross-language-tests
+	WORK_DIR=$REPO_ROOT/build/tests/cross-language
 fi
 mkdir -p "$WORK_DIR"
 WORK_ROOT=$WORK_DIR

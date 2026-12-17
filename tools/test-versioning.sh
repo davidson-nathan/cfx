@@ -36,8 +36,25 @@ for index in "${!GENERATED_PATHS[@]}"; do
 done
 trap cleanup EXIT
 
-git -C "$REPO_ROOT" diff --binary >"$STAGE/tracked.before"
-git -C "$REPO_ROOT" diff --cached --binary >"$STAGE/staged.before"
+# Version checks run against the live checkout to exercise Git discovery.
+# Limit the mutation guard to files these checks can write so unrelated edits
+# made while the suite runs do not cause a false failure.
+WATCHED_PATHS=(
+  abi/cfx_version_generated.h
+  cpp/include/cfx/version_generated.hpp
+  rust/src/version_generated.rs
+  go/version_generated.go
+  bindings/python/src/cfx/_version_generated.py
+  rust/Cargo.lock
+  rust/examples/Cargo.lock
+  go.mod
+  go.sum
+)
+snapshot_version_paths() {
+  git -C "$REPO_ROOT" diff --binary "$@" -- "${WATCHED_PATHS[@]}"
+}
+snapshot_version_paths >"$STAGE/tracked.before"
+snapshot_version_paths --cached >"$STAGE/staged.before"
 
 run_case() {
 	local name=$1
@@ -110,11 +127,11 @@ run_case() {
 	env CFX_VERSION_TAG="$tag" CFX_VERSION_COMMIT="$COMMIT" CFX_VERSION_DIRTY="$dirty" \
 		CFX_VERSION_DISTANCE="$distance" CFX_VERSION_COMMIT_COUNT="$commit_count" \
 		CFX_EXPECT_VERSION="$expected" CARGO_TARGET_DIR="$case_dir/rust-target" \
-		cargo test --manifest-path "$REPO_ROOT/rust/Cargo.toml" --test version
+		cargo test --locked --manifest-path "$REPO_ROOT/rust/Cargo.toml" --test version
 	env CFX_VERSION_TAG="$tag" CFX_VERSION_COMMIT="$COMMIT" CFX_VERSION_DIRTY="$dirty" \
 		CFX_VERSION_DISTANCE="$distance" CFX_VERSION_COMMIT_COUNT="$commit_count" \
 		CFX_EXPECT_VERSION="$expected" CARGO_TARGET_DIR="$case_dir/rust-consumer-target" \
-		cargo run --manifest-path "$REPO_ROOT/rust/examples/Cargo.toml"
+		cargo run --locked --manifest-path "$REPO_ROOT/rust/examples/Cargo.toml"
 
 	local language target test_name source consumer executable shared
 	local linkages=(OFF)
@@ -182,7 +199,7 @@ run_default_rust_version_test() {
 			-u CFX_VERSION_TAG -u CFX_VERSION_COMMIT -u CFX_VERSION_DIRTY \
 			-u CFX_VERSION_DISTANCE -u CFX_VERSION_COMMIT_COUNT \
 			CFX_EXPECT_VERSION="$expected" \
-			cargo test --manifest-path rust/Cargo.toml --test version
+			cargo test --locked --manifest-path rust/Cargo.toml --test version
 	)
 }
 
@@ -254,11 +271,11 @@ incremental_rust_target="$STAGE/incremental-rust-target"
 env CFX_VERSION_TAG=v0.2.0 CFX_VERSION_COMMIT="$COMMIT" CFX_VERSION_DIRTY=0 \
 	CFX_VERSION_DISTANCE=0 CFX_VERSION_COMMIT_COUNT=42 CFX_EXPECT_VERSION=0.2.0 \
 	CARGO_TARGET_DIR="$incremental_rust_target" \
-	cargo test --manifest-path "$REPO_ROOT/rust/Cargo.toml" --test version
+	cargo test --locked --manifest-path "$REPO_ROOT/rust/Cargo.toml" --test version
 env CFX_VERSION_TAG=v0.2.0 CFX_VERSION_COMMIT="$COMMIT" CFX_VERSION_DIRTY=1 \
 	CFX_VERSION_DISTANCE=0 CFX_VERSION_COMMIT_COUNT=42 \
 	CFX_EXPECT_VERSION=0.2.0-dev.0+gdeadbeefcafe.dirty CARGO_TARGET_DIR="$incremental_rust_target" \
-	cargo test --manifest-path "$REPO_ROOT/rust/Cargo.toml" --test version
+	cargo test --locked --manifest-path "$REPO_ROOT/rust/Cargo.toml" --test version
 
 watch_version=$(env -u CFX_VERSION_TAG -u CFX_VERSION_COMMIT -u CFX_VERSION_DIRTY \
 	-u CFX_VERSION_DISTANCE -u CFX_VERSION_COMMIT_COUNT sh "$SCRIPT_DIR/cfx-version.sh")
@@ -310,8 +327,8 @@ changed_tag=$(env CFX_VERSION_TAG=v0.3.0 CFX_VERSION_COMMIT="$COMMIT" \
 	exit 1
 }
 
-git -C "$REPO_ROOT" diff --binary >"$STAGE/tracked.after"
-git -C "$REPO_ROOT" diff --cached --binary >"$STAGE/staged.after"
+snapshot_version_paths >"$STAGE/tracked.after"
+snapshot_version_paths --cached >"$STAGE/staged.after"
 if ! cmp -s "$STAGE/tracked.before" "$STAGE/tracked.after"; then
 	printf 'version checks changed tracked working-tree paths\n' >&2
 	exit 1

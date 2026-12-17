@@ -160,8 +160,18 @@ function Remove-CfxInstallation(
     [bool]$RemoveEnvironment,
     [bool]$RemoveIcons
 ) {
+    $cli = Join-Path $InstallPrefix 'bin\cfx.exe'
+    $marker = Join-Path $InstallPrefix 'share\cfx\cli.sha256'
+    if (Test-Path -LiteralPath $cli -PathType Leaf) {
+        if ((Test-Path -LiteralPath $marker -PathType Leaf) -and
+            (Get-FileHash -LiteralPath $cli -Algorithm SHA256).Hash -eq (Get-Content -LiteralPath $marker)) {
+            Remove-Item -LiteralPath $cli -Force
+        } else { Write-CfxWarning 'Leaving cfx executable without a matching installer checksum.' }
+    }
+    if (Test-Path -LiteralPath (Join-Path $InstallPrefix 'bin\cfxq.exe')) {
+        Write-CfxWarning 'Legacy cfxq was retained. Remove it manually if it belongs to CFX.'
+    }
     foreach ($file in @(
-        (Join-Path $InstallPrefix 'bin\cfxq.exe'),
         (Join-Path $InstallPrefix 'include\cfx.h'),
         (Join-Path $InstallPrefix 'include\cfx_version.h'),
         (Join-Path $InstallPrefix 'include\cfx_version_generated.h'),
@@ -369,9 +379,22 @@ try {
 
     Write-Step 3 'Install files'
     New-Item -ItemType Directory -Path $Prefix -Force | Out-Null
+    $cli = Join-Path $Prefix 'bin\cfx.exe'
+    $marker = Join-Path $Prefix 'share\cfx\cli.sha256'
+    if (Test-Path -LiteralPath $cli) {
+        if (!(Test-Path -LiteralPath $cli -PathType Leaf) -or !(Test-Path -LiteralPath $marker -PathType Leaf) -or
+            (Get-FileHash -LiteralPath $cli -Algorithm SHA256).Hash -ne (Get-Content -LiteralPath $marker)) {
+            throw 'Existing cfx is not recognized as installer-owned. Move it before installing.'
+        }
+    }
     $installationStarted = $true
     Get-ChildItem -LiteralPath $staging -Force | ForEach-Object {
         Copy-Item -LiteralPath $_.FullName -Destination $Prefix -Recurse -Force
+    }
+    New-Item -ItemType Directory -Path (Split-Path $marker) -Force | Out-Null
+    (Get-FileHash -LiteralPath $cli -Algorithm SHA256).Hash | Set-Content -LiteralPath $marker
+    if (Test-Path -LiteralPath (Join-Path $Prefix 'bin\cfxq.exe')) {
+        Write-CfxWarning 'Legacy cfxq was retained. Remove it manually if it belongs to CFX.'
     }
     Write-Ok "Files installed in $Prefix."
 
@@ -428,7 +451,7 @@ public static class CfxShell {
     } else {
         Write-Info "Add $bin to PATH and $Prefix to CMAKE_PREFIX_PATH manually."
     }
-    Write-Info 'Then try: cfxq --help'
+    Write-Info 'Then try: cfx --help'
     Write-Cfx
 } catch {
     Write-Cfx "  [FAIL] $($_.Exception.Message)" Red

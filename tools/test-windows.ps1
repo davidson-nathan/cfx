@@ -19,9 +19,9 @@ switch ($Suite) {
         ctest --test-dir build/cpp -C Release --output-on-failure
     }
     "python" {
-        cmake -S c -B build/python-c -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=ON -DCMAKE_BUILD_TYPE=Release
-        cmake --build build/python-c --config Release
-        $env:CFX_LIB_PATH = "$PWD/build/python-c/Release/cfx.dll"
+        cmake -S c -B build/python/native -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=ON -DCMAKE_BUILD_TYPE=Release
+        cmake --build build/python/native --config Release
+        $env:CFX_LIB_PATH = "$PWD/build/python/native/Release/cfx.dll"
         $env:PYTHONPATH = "$PWD/bindings/python/src"
         python -m unittest discover -s bindings/python/tests -p 'test_*.py'
         python bindings/python/tests/test_spec.py
@@ -32,8 +32,8 @@ switch ($Suite) {
         $gyp = Join-Path (Split-Path (Get-Command node).Source) "node_modules/npm/node_modules/node-gyp/bin/node-gyp.js"
         node $gyp install --devdir=$headers --target=$version
         $env:CFX_NODE_INCLUDE_DIR = "$headers/$version/include/node"
-        node bindings/javascript/scripts/build-native.mjs --build-dir build/js-native
-        $env:CFX_NODE_ADDON_PATH = "$PWD/build/js-native/Release/cfx_napi.node"
+        node bindings/javascript/scripts/build-native.mjs --build-dir build/javascript/native
+        $env:CFX_NODE_ADDON_PATH = "$PWD/build/javascript/native/Release/cfx_napi.node"
         npm --prefix bindings/javascript test
         npm --prefix bindings/javascript run test:spec
         npm --prefix bindings/javascript run typecheck

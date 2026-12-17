@@ -8,12 +8,12 @@ import (
 	"os"
 	"strings"
 
-	"github.com/nathansandev/cfx/cfxq/config"
-	"github.com/nathansandev/cfx/cfxq/query"
+	"github.com/nathansandev/cfx/cmd/cfx/config"
+	"github.com/nathansandev/cfx/cmd/cfx/query"
 	cfx "github.com/nathansandev/cfx/go"
 )
 
-const validateUsage = `Usage: cfxq validate [--mode MODE] [--json] [--limit input-bytes=VALUE] [PATH]
+const validateUsage = `Usage: cfx validate [--mode MODE] [--json] [--limit input-bytes=VALUE] [PATH]
 
 Validate a CONF, INI, or CFX document without modifying it.
 PATH defaults to stdin; stdin requires a concrete mode. Auto selects by
@@ -53,6 +53,24 @@ type validationResult struct {
 	Path        string                 `json:"path"`
 	Mode        string                 `json:"mode,omitempty"`
 	Diagnostics []validationDiagnostic `json:"diagnostics"`
+}
+
+// Bound messages independently of input size so structured diagnostics remain
+// useful to clients with bounded output buffers. Count Unicode code points.
+const maxValidationMessageRunes = 4096
+
+func boundValidationMessage(message string) string {
+	count, cut := 0, 0
+	for i := range message {
+		if count == maxValidationMessageRunes-1 {
+			cut = i
+		}
+		if count == maxValidationMessageRunes {
+			return message[:cut] + "…"
+		}
+		count++
+	}
+	return message
 }
 
 func parseValidateArgs(args []string) (validationOptions, error) {
@@ -142,6 +160,7 @@ func validationError(err error, fallback string) validationDiagnostic {
 			d.Related = append(d.Related, *validationPos(e.FirstPosition))
 		}
 	}
+	d.Message = boundValidationMessage(d.Message)
 	return d
 }
 
@@ -158,12 +177,12 @@ func runValidate(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = fmt.Errorf("mode auto requires a filename; specify --mode conf, --mode ini, or --mode cfx")
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "cfxq: %v\nTry 'cfxq validate --help' for usage.\n", err)
+		fmt.Fprintf(stderr, "cfx: %v\nTry 'cfx validate --help' for usage.\n", err)
 		return 2
 	}
 	if opts.help {
 		if err := writeAll(stdout, []byte(validateUsage)); err != nil {
-			fmt.Fprintf(stderr, "cfxq: output error: %v\n", err)
+			fmt.Fprintf(stderr, "cfx: output error: %v\n", err)
 			return 1
 		}
 		return 0
@@ -206,7 +225,7 @@ func runValidate(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			marshalErr = writeAll(stdout, append(data, '\n'))
 		}
 		if marshalErr != nil {
-			fmt.Fprintf(stderr, "cfxq: output error: %v\n", marshalErr)
+			fmt.Fprintf(stderr, "cfx: output error: %v\n", marshalErr)
 			return 1
 		}
 	} else {

@@ -9,9 +9,9 @@ const extension = path.resolve(__dirname, '..');
 const root = path.resolve(extension, '../..');
 const temp = mkdtempSync(path.join(tmpdir(), 'cfx-vscode-test-'));
 try {
-  const cli = path.join(temp, process.platform === 'win32' ? 'cfxq.exe' : 'cfxq');
-  const build = spawnSync('go', ['build', '-o', cli, './cfxq'], { cwd: root, stdio: 'inherit' });
-  if (build.status !== 0) throw new Error('Could not build cfxq');
+  const cli = path.join(temp, process.platform === 'win32' ? 'cfx.exe' : 'cfx');
+  const build = spawnSync('go', ['build', '-o', cli, './cmd/cfx'], { cwd: root, stdio: 'inherit' });
+  if (build.status !== 0) throw new Error('Could not build cfx');
   const code = process.env.CFX_VSCODE_BIN || (process.platform === 'win32' ? 'code.cmd' : 'code');
   const marker = path.join(temp, 'passed');
   const shared = ['--user-data-dir=' + path.join(temp, 'user'), '--extensions-dir=' + path.join(temp, 'extensions')];

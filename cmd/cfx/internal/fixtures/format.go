@@ -1,5 +1,5 @@
-// Package formatfixtures reads the shared byte-exact formatter test cases.
-package formatfixtures
+// Package fixtures reads the shared byte-exact formatter test cases.
+package fixtures
 
 import (
 	"fmt"

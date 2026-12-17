@@ -9,12 +9,26 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/nathansandev/cfx/cfxq/config"
-	"github.com/nathansandev/cfx/cfxq/query"
+	"github.com/nathansandev/cfx/cmd/cfx/config"
+	"github.com/nathansandev/cfx/cmd/cfx/query"
 	cfx "github.com/nathansandev/cfx/go"
 )
 
-const usage = `Usage: cfxq [OPTIONS] [QUERY] [PATH]
+const rootUsage = `Usage: cfx COMMAND [OPTIONS]
+
+Commands:
+  query, q   Query a configuration document
+  fmt        Format source on stdout
+  validate, v Validate a configuration document
+  diff       Compare configuration documents
+
+  --version  Print the embedded CFX version
+  -h, --help Show this help
+
+Use 'cfx COMMAND --help' for command options.
+`
+
+const usage = `Usage: cfx query [OPTIONS] [QUERY] [PATH]
 
 Query a CONF, INI, or CFX document. PATH defaults to stdin and stdin requires
 an explicit concrete mode. QUERY defaults to .
@@ -26,13 +40,9 @@ Options:
   -f, --from-file FILE    read the query program from FILE
   -e, --exit-status       fail when the final result is false, null, or empty
       --limit NAME=VALUE  override one resource limit (repeatable)
-      --version           print the embedded CFX version
   -h, --help              print this help
 
-Use 'cfxq diff --help' to compare documents. Use 'cfxq -- diff' for the query named diff.
-Use 'cfxq fmt --help' to format a document. Use 'cfxq -- fmt' for the query named fmt.
-Use 'cfxq validate --help' to validate a document. Use 'cfxq -- validate'
-to pass the query named validate.
+Use -- before positional arguments beginning with a dash.
 
 Modes: .conf selects CONF, .ini selects INI, and .cfx selects CFX in auto mode.
 Auto mode uses filename extensions only and is invalid for stdin. CONF and INI
@@ -55,7 +65,6 @@ functions from other query languages.
 type options struct {
 	mode       config.Mode
 	output     string
-	version    bool
 	nullInput  bool
 	exitStatus bool
 	fromFile   string
@@ -71,46 +80,60 @@ func main() {
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if len(args) > 0 && args[0] == "diff" {
-		return runDiff(args[1:], stdin, stdout, stderr)
-	}
-	if len(args) > 0 && args[0] == "fmt" {
-		return runFmt(args[1:], stdin, stdout, stderr)
-	}
-	if len(args) > 0 && args[0] == "validate" {
-		return runValidate(args[1:], stdin, stdout, stderr)
-	}
-	opts, help, err := parseArgs(args)
-	if help && err == nil {
-		if _, err := io.WriteString(stdout, usage); err != nil {
-			fmt.Fprintf(stderr, "cfxq: output error: %v\n", err)
+	if len(args) == 0 || (len(args) == 1 && (args[0] == "--help" || args[0] == "-h")) {
+		if err := writeAll(stdout, []byte(rootUsage)); err != nil {
+			fmt.Fprintf(stderr, "cfx: output error: %v\n", err)
 			return 1
 		}
 		return 0
 	}
-	if opts.version {
-		if err := writeAll(stdout, []byte("cfxq "+cfx.Version()+"\n")); err != nil {
-			fmt.Fprintf(stderr, "cfxq: output error: %v\n", err)
+	if len(args) == 1 && args[0] == "--version" {
+		if err := writeAll(stdout, []byte("cfx "+cfx.Version()+"\n")); err != nil {
+			fmt.Fprintf(stderr, "cfx: output error: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+	switch args[0] {
+	case "query", "q":
+		return runQuery(args[1:], stdin, stdout, stderr)
+	case "fmt":
+		return runFmt(args[1:], stdin, stdout, stderr)
+	case "validate", "v":
+		return runValidate(args[1:], stdin, stdout, stderr)
+	case "diff":
+		return runDiff(args[1:], stdin, stdout, stderr)
+	default:
+		fmt.Fprintf(stderr, "cfx: unknown command %q\nTry 'cfx --help' for usage.\n", args[0])
+		return 2
+	}
+}
+
+func runQuery(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	opts, help, err := parseArgs(args)
+	if help && err == nil {
+		if _, err := io.WriteString(stdout, usage); err != nil {
+			fmt.Fprintf(stderr, "cfx: output error: %v\n", err)
 			return 1
 		}
 		return 0
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "cfxq: %v\nTry 'cfxq --help' for usage.\n", err)
+		fmt.Fprintf(stderr, "cfx: %v\nTry 'cfx query --help' for usage.\n", err)
 		return 2
 	}
 	if err := validateOptions(opts); err != nil {
-		fmt.Fprintf(stderr, "cfxq: %v\nTry 'cfxq --help' for usage.\n", err)
+		fmt.Fprintf(stderr, "cfx: %v\nTry 'cfx query --help' for usage.\n", err)
 		return 2
 	}
 
 	queryText, err := loadQuery(opts)
 	if err != nil {
-		fmt.Fprintf(stderr, "cfxq: %v\n", err)
+		fmt.Fprintf(stderr, "cfx: %v\n", err)
 		return 1
 	}
 	if !utf8.ValidString(queryText) {
-		fmt.Fprintln(stderr, "cfxq: query file is not valid UTF-8")
+		fmt.Fprintln(stderr, "cfx: query file is not valid UTF-8")
 		return 1
 	}
 	program, err := query.Parse(queryText, opts.limits)
@@ -130,7 +153,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	format, err := config.ParseOutputName(opts.output, effectiveMode)
 	if err != nil {
-		fmt.Fprintf(stderr, "cfxq: %v\n", err)
+		fmt.Fprintf(stderr, "cfx: %v\n", err)
 		return 2
 	}
 
@@ -141,7 +164,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	} else if config.IsStdinPath(opts.path) {
 		data, readErr := readBounded(stdin, opts.limits.InputBytes)
 		if readErr != nil {
-			fmt.Fprintf(stderr, "cfxq: input error: %v\n", readErr)
+			fmt.Fprintf(stderr, "cfx: input error: %v\n", readErr)
 			return 1
 		}
 		doc, parseErr := config.ParseBytes(data, effectiveMode, configLimits(opts.limits))
@@ -156,17 +179,17 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	} else {
 		file, openErr := os.Open(opts.path)
 		if openErr != nil {
-			fmt.Fprintf(stderr, "cfxq: input error: %v\n", openErr)
+			fmt.Fprintf(stderr, "cfx: input error: %v\n", openErr)
 			return 1
 		}
 		data, readErr := readBounded(file, opts.limits.InputBytes)
 		closeErr := file.Close()
 		if readErr != nil {
-			fmt.Fprintf(stderr, "cfxq: input error: %v\n", readErr)
+			fmt.Fprintf(stderr, "cfx: input error: %v\n", readErr)
 			return 1
 		}
 		if closeErr != nil {
-			fmt.Fprintf(stderr, "cfxq: input error: %v\n", closeErr)
+			fmt.Fprintf(stderr, "cfx: input error: %v\n", closeErr)
 			return 1
 		}
 		doc, parseErr := config.ParseBytes(data, effectiveMode, configLimits(opts.limits))
@@ -197,7 +220,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			encoded = append(encoded, '\n')
 		}
 		if int64(output.Len())+int64(len(encoded)) > maxOutput {
-			fmt.Fprintln(stderr, "cfxq: output byte limit exceeded")
+			fmt.Fprintln(stderr, "cfx: output byte limit exceeded")
 			return 1
 		}
 		output.Write(encoded)
@@ -206,7 +229,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 1
 	}
 	if err := writeAll(stdout, output.Bytes()); err != nil {
-		fmt.Fprintf(stderr, "cfxq: output error: %v\n", err)
+		fmt.Fprintf(stderr, "cfx: output error: %v\n", err)
 		return 1
 	}
 	return 0
@@ -226,10 +249,6 @@ func parseArgs(args []string) (options, bool, error) {
 		}
 		if parseOptions && (arg == "-h" || arg == "--help") {
 			return opts, true, nil
-		}
-		if parseOptions && arg == "--version" {
-			opts.version = true
-			return opts, false, nil
 		}
 		if parseOptions && strings.HasPrefix(arg, "-") && arg != "-" {
 			name, value, hasValue := strings.Cut(arg, "=")

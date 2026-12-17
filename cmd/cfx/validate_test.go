@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestValidateModesAndFiles(t *testing.T) {
@@ -95,6 +96,34 @@ func TestValidateMalformedInEachMode(t *testing.T) {
 	}
 }
 
+func TestValidationMessageBound(t *testing.T) {
+	for _, n := range []int{maxValidationMessageRunes - 1, maxValidationMessageRunes, maxValidationMessageRunes + 1} {
+		message := strings.Repeat("界", n)
+		got := boundValidationMessage(message)
+		if n <= maxValidationMessageRunes && got != message {
+			t.Fatalf("short message changed at %d runes", n)
+		}
+		if n > maxValidationMessageRunes && (!strings.HasSuffix(got, "…") || utf8.RuneCountInString(got) != maxValidationMessageRunes || !utf8.ValidString(got)) {
+			t.Fatalf("invalid truncated message at %d runes", n)
+		}
+	}
+	key := strings.Repeat("a", 70000)
+	var out, errout bytes.Buffer
+	status := run([]string{"validate", "--mode", "cfx", "--json"}, strings.NewReader(key+"=1\n"+key+"=2\n"), &out, &errout)
+	var result validationResult
+	if err := json.Unmarshal(out.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if status != 1 || result.Valid || len(result.Diagnostics) != 1 || errout.Len() != 0 {
+		t.Fatalf("status=%d result valid=%v diagnostics=%d stderr=%q", status, result.Valid, len(result.Diagnostics), errout.String())
+	}
+	d := result.Diagnostics[0]
+	if d.Category != "duplicate-key" || d.Position == nil || d.Position.Line != 2 || len(d.Related) != 1 ||
+		utf8.RuneCountInString(d.Message) > maxValidationMessageRunes || !strings.HasSuffix(d.Message, "…") {
+		t.Fatalf("unexpected diagnostic metadata: category=%s position=%+v related=%+v", d.Category, d.Position, d.Related)
+	}
+}
+
 func TestValidateFailures(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing.cfx")
 	for _, tc := range []struct {
@@ -157,12 +186,12 @@ func TestValidateDispatchPreservesQueries(t *testing.T) {
 	for _, args := range [][]string{{"--mode", "cfx", "validate"}, {"--mode", "cfx", "--", "validate"}} {
 		var out, errout bytes.Buffer
 		status := run(args, strings.NewReader("a = 1"), &out, &errout)
-		if status != 1 || strings.Contains(errout.String(), validateUsage) || errout.Len() == 0 {
+		if status != 2 || strings.Contains(errout.String(), validateUsage) || errout.Len() == 0 {
 			t.Fatalf("%v: %d %q %q", args, status, out.String(), errout.String())
 		}
 	}
 	var out, errout bytes.Buffer
-	if status := run([]string{"--version"}, nil, &out, &errout); status != 0 || !strings.HasPrefix(out.String(), "cfxq ") || errout.Len() != 0 {
+	if status := run([]string{"--version"}, nil, &out, &errout); status != 0 || !strings.HasPrefix(out.String(), "cfx ") || errout.Len() != 0 {
 		t.Fatalf("version: %d %q %q", status, out.String(), errout.String())
 	}
 }

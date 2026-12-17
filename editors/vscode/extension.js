@@ -13,7 +13,7 @@ const isCfx = doc => doc.languageId === 'cfx';
 const linesOf = doc => doc.getText().split(/\r?\n/);
 
 function parserDiagnostic(doc, error) {
-  const match = /^cfxq: ([1-9]\d*):([1-9]\d*): /.exec(error);
+  const match = /^cfx: ([1-9]\d*):([1-9]\d*): /.exec(error);
   let range = new vscode.Range(0, 0, 0, 0);
   if (match && Number(match[1]) <= doc.lineCount) {
     const line = Number(match[1]) - 1;
@@ -21,14 +21,14 @@ function parserDiagnostic(doc, error) {
     range = new vscode.Range(line, start, line, end);
   }
   const diagnostic = new vscode.Diagnostic(range, match ? error.slice(match[0].length) : error);
-  diagnostic.source = 'cfxq';
+  diagnostic.source = 'cfx';
   return diagnostic;
 }
 
 function registerValidation(context) {
   const diagnostics = vscode.languages.createDiagnosticCollection('cfx');
   const pending = new Map();
-  const bundled = path.join(__dirname, 'bin', process.platform === 'win32' ? 'cfxq.exe' : 'cfxq');
+  const bundled = path.join(__dirname, 'bin', process.platform === 'win32' ? 'cfx.exe' : 'cfx');
   function cancel(doc) {
     const job = pending.get(doc);
     if (!job) return;
@@ -44,7 +44,7 @@ function registerValidation(context) {
     pending.set(doc, job);
     job.timer = setTimeout(async () => {
       const command = vscode.workspace.getConfiguration('cfx', doc.uri).get('executable') ||
-        (existsSync(bundled) ? bundled : 'cfxq');
+        (existsSync(bundled) ? bundled : 'cfx');
       job.process = validateText(command, doc.getText());
       const result = await job.process.promise;
       if (pending.get(doc) !== job) return;
@@ -138,8 +138,8 @@ function activate(context) {
     async provideDocumentFormattingEdits(doc, _options, token) {
       const version = doc.version, source = doc.getText();
       const command = vscode.workspace.getConfiguration('cfx', doc.uri).get('executable') ||
-        (existsSync(path.join(__dirname, 'bin', process.platform === 'win32' ? 'cfxq.exe' : 'cfxq'))
-          ? path.join(__dirname, 'bin', process.platform === 'win32' ? 'cfxq.exe' : 'cfxq') : 'cfxq');
+        (existsSync(path.join(__dirname, 'bin', process.platform === 'win32' ? 'cfx.exe' : 'cfx'))
+          ? path.join(__dirname, 'bin', process.platform === 'win32' ? 'cfx.exe' : 'cfx') : 'cfx');
       const job = formatText(command, source);
       const subscription = token?.onCancellationRequested(() => job.cancel());
       if (token?.isCancellationRequested) job.cancel();

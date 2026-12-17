@@ -43,10 +43,10 @@ func (e *Error) Error() string {
 		return ""
 	}
 	var b strings.Builder
-	if e.Target != "" {
-		fmt.Fprintf(&b, "cfxq: %s: ", e.Target)
+	if e.Target != "" && e.Target != "cfx" {
+		fmt.Fprintf(&b, "cfx: %s: ", e.Target)
 	} else {
-		b.WriteString("cfxq: ")
+		b.WriteString("cfx: ")
 	}
 	if e.Index >= 0 {
 		fmt.Fprintf(&b, "result %d: ", e.Index)
