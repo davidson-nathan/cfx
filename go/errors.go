@@ -96,6 +96,15 @@ func (e *Error) Unwrap() error {
 	return e.Cause
 }
 
+// Pos returns the zero-based byte offset of the error position, or -1 when the
+// error carries no source position.
+func (e *Error) Pos() int {
+	if !e.OffsetValid {
+		return -1
+	}
+	return e.Offset
+}
+
 // NewPositionError creates an Error with a structured category and source
 // position.
 //

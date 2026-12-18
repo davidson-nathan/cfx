@@ -165,6 +165,25 @@ func TestPositionErrorLegacyFields(t *testing.T) {
 	}
 }
 
+func TestErrorPos(t *testing.T) {
+	var positioned interface{ Pos() int } = NewPositionError(ErrorCategoryUnexpectedToken, "test.cfx", 7, 1, 8, "unexpected token")
+	if positioned.Pos() != 7 {
+		t.Errorf("Pos() = %d, want 7", positioned.Pos())
+	}
+	// Offset zero is a valid position and differs from "no position".
+	if got := NewPositionError(ErrorCategoryInvalidUTF8, "test.cfx", 0, 1, 1, "invalid utf-8").Pos(); got != 0 {
+		t.Errorf("Pos() at offset zero = %d, want 0", got)
+	}
+	for _, err := range []*Error{
+		{Message: "mode required"},
+		PositionError("test.conf", 10, 5, "unexpected character"),
+	} {
+		if got := err.Pos(); got != -1 {
+			t.Errorf("Pos() without an offset = %d, want -1", got)
+		}
+	}
+}
+
 func TestPositionErrorfLegacyFields(t *testing.T) {
 	err := PositionErrorf("file.cfx", 7, 3, "key %q already defined", "host")
 	if err.Category != "" {

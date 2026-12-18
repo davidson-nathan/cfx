@@ -29,6 +29,9 @@ The aliases `q` and `v` select query and validate respectively. Use
 `cfx query -- QUERY PATH` for arguments beginning with a dash. Print the
 version with `cfx --version`.
 
+`cfx set` and `cfx delete` edit one assignment and print or write the result;
+see [Set and delete](#set-and-delete).
+
 ## Invocation
 
 ```text
@@ -89,6 +92,110 @@ For example, a valid stdin document produces
 ```
 
 Use `cfx query -- validate` to pass a query named validate.
+
+## Set and delete
+
+`cfx set` and `cfx delete` edit one assignment in a CONF, INI, or CFX document.
+
+```text
+cfx set [--mode MODE] [--write] [-l|--limit NAME=VALUE ...] PATH KEY VALUE
+cfx delete [--mode MODE] [--write] [-l|--limit NAME=VALUE ...] PATH KEY
+```
+
+PATH is a file path, or `-` for standard input. Standard input requires a
+concrete `conf`, `ini`, or `cfx` mode. Use `--` before positional arguments
+beginning with a dash.
+
+| Option | Behavior |
+| --- | --- |
+| `-m`, `--mode MODE` | Choose `conf`, `ini`, or `cfx`. The default, `auto`, selects by filename extension. |
+| `--write` | Atomically replace PATH with the result instead of printing it. Requires a file path. |
+| `-l`, `--limit NAME=VALUE` | Override `input-bytes`, `output-bytes`, or `string-bytes`. Other limit names are rejected. |
+
+Without `--write`, the edited document is written to standard output and PATH
+is not modified. With `--write`, standard output stays empty and a status
+message goes to standard error.
+
+KEY is a key path with `.` separators and `[N]` array indexes, such as
+`items[1].name`. Components can be quoted, as in `a."b.c".d`, and `\.`, `\\`,
+and `\[` escape a separator or bracket. Inside a quoted component, `\"` and
+`\\` escape a quote or backslash. A bare decimal index such as `items.1.name`
+is also accepted.
+
+VALUE is one CFX literal in CFX mode, such as `3`, `"text"`, or `[1, 2]`. In
+CONF and INI mode it is a plain string, so quotes and escapes stay literal.
+
+`set` replaces an existing scalar assignment or inserts an assignment under an
+existing parent. It rejects a missing parent, a target that is a table,
+section, or array, and a member of an inline table or array, which is not an
+editable assignment. `delete` removes one assignment; it rejects a missing
+target, a section, and an inline container member.
+
+The edited document is rendered and reparsed before output. The result is
+checked for the intended change, unchanged content elsewhere, and assertions.
+An assertion on a retained assignment is preserved, an edit that violates or
+loses an assertion is rejected, and deleting an assignment also removes its
+assertion.
+
+| Exit status | Meaning |
+| --- | --- |
+| `0` | Success, including an unchanged file |
+| `1` | Processing, verification, or I/O failure |
+| `2` | Command-line usage error |
+
+### Writing files
+
+On Linux, `--write` stages the replacement in the target directory, verifies
+its identity, contents, and metadata, and atomically renames it over PATH. It
+refuses symbolic links, non-regular files, hard-linked files, and files with
+extended attributes or ACLs. Ownership, permissions, and times are preserved,
+and a target whose metadata cannot be preserved is refused before the target
+changes. Unchanged content is not rewritten. A failure after the rename is
+reported as replaced with uncertain durability and exits 1.
+
+On Windows and other non-Linux platforms, `--write` is refused.
+
+A narrow window remains between the final check and the rename, so a
+concurrent change in that window is not detected. The replacement is a new
+inode, so processes holding the old file open keep the old contents. Sparse
+files are not preserved.
+
+```sh
+# CFX mode: replace a scalar and print the document.
+printf '%s\n' 'port = 8080' | cfx set --mode cfx - port 9090
+# stdout:
+# port = 9090
+
+# Quoted key component with an array index.
+printf '%s\n' '[[items]]' 'name = "a"' '---' 'name = "b"' |
+  cfx set --mode cfx - items[1].name '"c"'
+# stdout:
+# [[items]]
+# name = "a"
+# ---
+# name = "c"
+
+# Replace the file atomically.
+cfx set --mode cfx --write app.cfx port 9090
+# stderr:
+# cfx: wrote app.cfx
+
+# Delete an assignment and its assertion.
+printf '%s\n' 'a: int = 1' 'b = 2' | cfx delete --mode cfx - a
+# stdout:
+# b = 2
+
+# CONF values are plain strings.
+printf '%s\n' 'key = old' | cfx set --mode conf - key new
+# stdout:
+# key = new
+
+# Standard input requires a concrete mode; this exits 2.
+printf '%s\n' 'a = 1' | cfx set - a 2
+
+# --write needs a file path; this exits 2.
+printf '%s\n' 'a = 1' | cfx set --write - a 2
+```
 
 ## Resource limits
 
@@ -173,7 +280,8 @@ Unicode-scalar column. For example, `"é" @` reports byte 5, column 5.
 
 `cfx` writes canonical CONF, INI, or CFX. It omits comments and uses standard
 whitespace, ordering, quoting, and number formatting. It leaves input files
-untouched.
+untouched, except that `set` and `delete` with `--write` replace the target
+file.
 
 A direct identity query (`.`, including parentheses) retains CFX type
 assertions when writing CFX. Constructed or transformed results do not carry
@@ -189,6 +297,9 @@ sections. Use `tostring` to convert a typed scalar to a string when needed.
 | `0` | Success |
 | `1` | Input, query, evaluation, conversion, or output failure, or an unmet `--exit-status` condition |
 | `2` | Command-line usage error |
+
+For `set` and `delete`, exit status 1 also covers verification and write
+failures; see [Set and delete](#set-and-delete).
 
 When the parser provides a source location, `cfx` reports it as
 `cfx: line:column: message` for standard input. Lines and Unicode scalar

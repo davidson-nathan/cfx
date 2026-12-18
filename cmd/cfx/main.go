@@ -21,6 +21,8 @@ Commands:
   fmt        Format source on stdout
   validate, v Validate a configuration document
   diff       Compare configuration documents
+  set        Set one assignment value in a configuration document
+  delete     Delete one assignment from a configuration document
 
   --version  Print the embedded CFX version
   -h, --help Show this help
@@ -103,6 +105,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return runValidate(args[1:], stdin, stdout, stderr)
 	case "diff":
 		return runDiff(args[1:], stdin, stdout, stderr)
+	case "set":
+		return runSet(args[1:], stdin, stdout, stderr)
+	case "delete":
+		return runDelete(args[1:], stdin, stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "cfx: unknown command %q\nTry 'cfx --help' for usage.\n", args[0])
 		return 2

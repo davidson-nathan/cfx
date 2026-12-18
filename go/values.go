@@ -1,6 +1,7 @@
 package cfx
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -365,4 +366,182 @@ func ParseAssertionPath(path string) ([]any, error) {
 		}
 	}
 	return result, nil
+}
+
+// valueAssignmentOverhead is the number of bytes the document parser needs
+// around a value to hold it as the assignment "k = <value>\n".
+const valueAssignmentOverhead = len("k = ") + 1
+
+// ParseValue parses text as exactly one CFX value. It is the string form of
+// ParseValueBytes.
+func ParseValue(text string, opts Options) (Value, error) {
+	return ParseValueBytes([]byte(text), opts)
+}
+
+// ParseValueBytes parses data as exactly one CFX value.
+//
+// The input is the value of an assignment on its own: one string, integer,
+// float, boolean, null, array, or inline table literal, under the same grammar
+// and resource limits as the value of a parsed assignment. Horizontal
+// whitespace and block comments may precede it, and whitespace, line endings,
+// and comments may follow it. Anything else after the value, including a
+// second statement, is rejected. MaxInputBytes is measured against the size of
+// the assignment "k = <value>\n" that would hold the value.
+//
+// opts.Mode must be ModeCfx. CONF and INI values are plain strings, so those
+// modes fail with ErrorCategoryUnsupportedRepresentation, and ModeAuto fails
+// with ErrorCategoryInvalidMode.
+//
+// A failure is an *Error carrying the category and the position of the
+// problem. Its message never quotes the input, so a value that is a secret is
+// not repeated in diagnostics.
+func ParseValueBytes(data []byte, opts Options) (Value, error) {
+	switch opts.Mode {
+	case ModeCfx:
+	case ModeConf, ModeIni:
+		return nil, &Error{Category: ErrorCategoryUnsupportedRepresentation,
+			Message: "typed values are supported only in CFX mode; CONF and INI values are plain strings"}
+	case ModeAuto:
+		return nil, &Error{Category: ErrorCategoryInvalidMode,
+			Message: "typed value parsing requires a concrete mode"}
+	default:
+		return nil, &Error{Category: ErrorCategoryInvalidMode,
+			Message: fmt.Sprintf("invalid syntax mode %d", opts.Mode)}
+	}
+	lim, err := normalizeOptions(opts)
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data))+int64(valueAssignmentOverhead) > lim.inputBytes {
+		return nil, valueInputLimitError(data, lim.inputBytes)
+	}
+	// Apply the source rules the document parser applies before parsing, so
+	// a value accepted here is also valid as the value of an assignment.
+	if err := validateUTF8(data, ""); err != nil {
+		return nil, err
+	}
+	if err := validateLineEndings(data, ""); err != nil {
+		return nil, err
+	}
+	d := &SyntaxDocument{
+		source:   data,
+		mode:     ModeCfx,
+		limits:   lim,
+		semantic: &Config{Root: make(Table), Assertions: make(map[string]string)},
+	}
+	d.initState()
+	d.tokens = lexCFX(data, "")
+	for _, tok := range d.tokens {
+		if tok.Kind == SyntaxTokenComment {
+			if err := d.validateCFXComment(tok.Start, tok.End); err != nil {
+				return nil, err
+			}
+		}
+	}
+	p := &cfxParser{d: d, tokens: d.tokens, openArrays: make(map[string]bool)}
+	if err := p.skipInlineTrivia(nil); err != nil {
+		return nil, valueFailure(d, err)
+	}
+	value, _, err := p.parseValue(0)
+	if err != nil {
+		return nil, valueFailure(d, err)
+	}
+	// Parsing the value outside a statement keeps a following token from
+	// being absorbed into it, so the whole remainder must be trivia.
+	p.skipFullTrivia(nil)
+	if tok := p.peek(); tok.Kind != SyntaxTokenEOF {
+		return nil, d.errAt(ErrorCategoryUnexpectedToken, tok.Start,
+			"unexpected content after the value")
+	}
+	return value, nil
+}
+
+// valueInputLimitError reports the first value byte beyond limit. The
+// assignment overhead has already consumed the preceding bytes of the limit.
+func valueInputLimitError(data []byte, limit int64) error {
+	offset := int(limit) - valueAssignmentOverhead
+	if offset < 0 {
+		offset = 0
+	}
+	if offset > len(data) {
+		offset = len(data)
+	}
+	p := makePosition(data, offset)
+	return &Error{
+		Category:    ErrorCategoryResourceLimit,
+		Offset:      p.Offset,
+		OffsetValid: true,
+		Line:        p.Line,
+		Column:      p.Column,
+		Position:    &p,
+		Message:     fmt.Sprintf("input exceeds limit of %d bytes", limit),
+	}
+}
+
+// valueFailure returns a copy of a parser failure whose message is derived
+// from its category. The parser quotes the offending token for escapes,
+// numbers, and duplicate keys, and a value may be a secret, so only the
+// position of the problem is reported.
+func valueFailure(d *SyntaxDocument, err error) error {
+	var structured *Error
+	if !errors.As(err, &structured) {
+		return &Error{Category: ErrorCategoryUnexpectedToken, Message: "invalid CFX value"}
+	}
+	out := *structured
+	out.Cause = nil
+	out.Message = valueFailureMessage(d, structured)
+	return &out
+}
+
+func valueFailureMessage(d *SyntaxDocument, failure *Error) string {
+	switch failure.Category {
+	case ErrorCategoryUnexpectedToken:
+		return unexpectedTokenMessage(d, failure.Offset)
+	case ErrorCategoryInvalidKey:
+		return "invalid key in inline table"
+	case ErrorCategoryInvalidString:
+		return "invalid string literal"
+	case ErrorCategoryInvalidEscape:
+		return "invalid escape sequence in string literal"
+	case ErrorCategoryInvalidUTF8:
+		return "invalid UTF-8 encoding"
+	case ErrorCategoryInvalidNumber:
+		return "invalid number literal"
+	case ErrorCategoryIntegerOverflow:
+		return "integer literal overflows int64"
+	case ErrorCategoryFloatUnderflow:
+		return "float literal underflows binary64"
+	case ErrorCategoryNonFiniteFloat:
+		return "non-finite float literal is not a CFX value"
+	case ErrorCategoryDuplicateKey:
+		return "duplicate key in inline table"
+	case ErrorCategoryResourceLimit:
+		// A limit diagnostic is fixed text plus the configured limit.
+		return failure.Message
+	default:
+		return "invalid CFX value"
+	}
+}
+
+// unexpectedTokenMessage distinguishes a value that never started from a
+// token that is misplaced inside one.
+func unexpectedTokenMessage(d *SyntaxDocument, offset int) string {
+	leading := true
+	for _, tok := range d.tokens {
+		if tok.Start >= offset {
+			if tok.Kind == SyntaxTokenError {
+				return "invalid token in value"
+			}
+			break
+		}
+		switch tok.Kind {
+		case SyntaxTokenWhitespace, SyntaxTokenNewline, SyntaxTokenComment:
+		default:
+			leading = false
+		}
+	}
+	if leading {
+		return "expected a value"
+	}
+	return "unexpected token in value"
 }

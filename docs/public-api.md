@@ -73,13 +73,13 @@ for complete signatures, exported fields, and constants.
 | --- | --- |
 | Parsing | `ParseBytes`, `ParseReader`, `ParseFile`, `ParseSyntaxBytes`, `ParseSyntaxReader`, `ParseSyntaxFile` |
 | Go data mapping | `Unmarshal`, `UnmarshalFile`, `DecodeValue`, `New`, `Decoder.Decode`, `Marshal`, `MarshalFile` |
-| Semantic documents and values | `Config`, `Config.Assertion`, `Config.Equal`, `ConfigEqual`, `ValueEqual`, `SplitPath`. Value types include `Value`, `ValueKind`, `Table`, `TableValue`, `Array`, `String`, `Int`, `Float`, `Bool`, and `Null`. `Table` provides `Path`, `GetArray`, `GetBool`, `GetFloat`, `GetInt`, `GetString`, and `GetTable`. |
+| Semantic documents and values | `Config`, `Config.Assertion`, `Config.Equal`, `ConfigEqual`, `ValueEqual`, `SplitPath`, `ParseKeyPath`. Use `ParseValue` or `ParseValueBytes` to parse exactly one CFX value: `ParseValue` takes a string and `ParseValueBytes` takes a byte slice, both with `Options` and returning a `Value`. Value types include `Value`, `ValueKind`, `Table`, `TableValue`, `Array`, `String`, `Int`, `Float`, `Bool`, and `Null`. `Table` provides `Path`, `GetArray`, `GetBool`, `GetFloat`, `GetInt`, `GetString`, and `GetTable`. |
 | Canonical output | `Encode` serializes a parsed `Config`. |
 | Syntax documents | `SyntaxDocument` provides `Filename`, `Mode`, `Source`, `Tokens`, `Root`, `Node`, `Nodes`, `Lookup`, `LookupPath`, `Value`, `Values`, `Render`, `RenderTo`, and `String`. |
 | Nodes and tokens | `SyntaxNode` provides `AssertionName`, `Children`, `IsRemoved`, `IsValue`, `Parent`, `Range`, `Text`, and `Value`. Related types are `SyntaxNodeID`, `SyntaxNodeKind`, `SyntaxToken`, and `SyntaxTokenKind`. |
 | Assignment and section edits | `SyntaxDocument.ReplaceScalar`, `InsertAssignment`, `RemoveAssignment`, `CreateSection`, and `RemoveSection` |
 | Array and assertion edits | `SyntaxDocument.AppendArrayElement`, `RemoveArrayElement`, `AppendArrayTableEntry`, `RemoveArrayTableEntry`, `SetAssertion`, and `RemoveAssertion` |
-| Options, diagnostics, and version | `Options`, `Mode`, `Error`, `ErrorCategory`, `Position`, `NewPositionError`, `NewPositionErrorf`, `PositionError`, `PositionErrorf`, and `Version` |
+| Options, diagnostics, and version | `Options`, `Mode`, `Error`, `Error.Pos`, `ErrorCategory`, `Position`, `NewPositionError`, `NewPositionErrorf`, `PositionError`, `PositionErrorf`, and `Version`. `Error.Pos` returns the zero-based byte offset of the error position, or -1 when the error carries no source position. |
 
 Each SyntaxDocument edit has a companion method ending in `Path` that accepts
 path components as a `[]string`. For example, `ReplaceScalarPath` accepts the
