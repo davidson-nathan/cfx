@@ -219,21 +219,92 @@ with a different name each time.
 
 The query language supports identity (`.`), lookup by key or index, array
 iteration, string, number, Boolean, and null literals, array and object
-constructors, pipes, comma-separated results, comparisons, and addition. Its
-built-in functions include `keys`, `length`, `type`, `tostring`, `tonumber`, `sort`,
-`unique`, `reverse`, `add`, `empty`, `map`, `select`, `has`, and
-`sort_by`.
+constructors, pipes, comma-separated results, comparisons, addition, fallback
+(`a // b`), conditionals (`if a then b else c end`), and immutable lexical
+bindings (`expr as $name | body`). Its built-in functions include `keys`,
+`length`, `type`, `tostring`, `tonumber`, `sort`, `unique`, `reverse`, `add`,
+`empty`, `map`, `select`, `has`, and `sort_by`, plus the string predicates
+`startswith`, `endswith`, and `contains`.
 
 Path forms include `.`, `.name`, `.name.child`, `.["quoted key"]`,
 `.items[index]`, and `.items[]`. Object constructors use
 `{name, value: expression}`. Arrays use `[expression, expression]`.
-Parentheses group expressions. Functions with arguments use forms such as
+Parentheses group expressions. A bound variable is a standalone expression
+written `$name`; path steps stay rooted at `.`, so member access on a binding
+is written `$name | .key`. Functions with arguments use forms such as
 `select(expression)`, `map(expression)`, `has(expression)`, and
 `sort_by(expression)`. Zero-argument built-ins are written without
 parentheses.
 
-The language does not provide variables, assignment, update operators,
-conditionals, or arbitrary functions.
+The language is closed: it does not provide assignment or update operators,
+`and`, `or`, `not`, `elif`, `?`, `reduce`, `foreach`, regular expressions,
+arbitrary functions, filesystem access, or environment access. `contains` is
+string substring containment only, not array or object membership.
+
+### Precedence
+
+Operators bind from loosest to tightest as `,`, `|`, `//`, comparisons, `+`,
+then primaries. A `//` chain evaluates left to right as one node, and a
+comparison takes at most one operator. `as` is not a precedence level: in
+`a | b as $x | c` the binding applies to `b`, and its body extends to the
+right. So `1 | null // 2` is `1 | (null // 2)`, `1 + 2 // 3` is
+`(1 + 2) // 3`, and `a as $x | b | c` binds `a` and runs `b | c` as the body.
+Keywords are recognized only in expression position, so `if`, `then`, `else`,
+`end`, and `as` remain usable as object keys and path names, as in `{if: 1}`,
+`{as}`, and `.end`.
+
+### Fallback, conditionals, and bindings
+
+`left // right` evaluates `left` completely and keeps only truthy values;
+only `false` and `null` are falsy. If any value is kept, it returns them in
+order without evaluating `right`; otherwise it evaluates `right` on the same
+input and returns all of its values. A chain `a // b // c` is one
+left-to-right node whose first operand yielding a truthy value ends it, and an
+empty left generator behaves like an all-falsy left side.
+
+`if condition then yes else no end` evaluates the condition completely, then
+for each condition value, in order, evaluates exactly one branch against the
+original input: `yes` when the value is truthy, `no` otherwise. Results are
+concatenated in condition order, and an empty condition produces no results.
+`else` is required; nest `if` for more cases.
+
+`expr as $name | body` evaluates `expr` completely, then for each value binds
+`$name` to it and evaluates `body` against the original input, concatenating
+the body results. An empty `expr` skips the body. Bindings are immutable and
+lexically scoped: `$name` is visible only inside `body`, including nested
+pipes, branches, and call arguments, and not inside `expr`, in a sibling
+comma element, or after the binding. A nested binding of the same name
+shadows the outer one, and bindings associate to the right:
+`a as $x | b as $y | c` is `a as $x | (b as $y | c)`.
+
+For example:
+
+| Query | Input | Result |
+| --- | --- | --- |
+| `null // 1` | `null` | `1` |
+| `0 // 1` | `null` | `0` |
+| `.items[] // 9` | `{items: [null, 3]}` | `3` |
+| `.items[] \| . // 9` | `{items: [null, 3]}` | `9`, `3` |
+| `if 0 then 1 else 2 end` | `null` | `1` |
+| `if empty then 1 else 2 end` | `null` | no results |
+| `if true, false then 1 else 2 end` | `null` | `1`, `2` |
+| `1 as $x \| $x` | `null` | `1` |
+| `1 as $x \| (2 as $x \| $x)` | `null` | `2` |
+| `.items[] as $x \| $x + 1` | `{items: [1, 2]}` | `2`, `3` |
+| `empty as $x \| 1` | `null` | no results |
+| `{n: 5} as $x \| .n + ($x \| .n)` | `{n: 5}` | `10` |
+
+### String predicates
+
+`startswith(expr)`, `endswith(expr)`, and `contains(expr)` require a string
+input and exactly one argument that produces exactly one string. They return
+one Boolean using prefix, suffix, or substring matching; empty prefixes,
+suffixes, and needles return true. `contains` is substring containment only,
+not array or object membership. A non-string input reports
+`startswith requires a string input` (or the matching name), and an argument
+that does not produce exactly one string reports
+`startswith argument must produce exactly one string`. Zero arguments or more
+than one are parse errors: `startswith requires exactly one argument`.
 
 ### Built-in behavior
 
@@ -252,6 +323,9 @@ conditionals, or arbitrary functions.
 | `select(expr)` | Emits the input for each truthy result of `expr`. Only false and null are falsy. |
 | `has(expr)` | Checks an object for a string key or an array for a nonnegative integer index. |
 | `sort_by(expr)` | Stably sorts an array by the single value produced for each element. |
+| `startswith(expr)` | Reports whether the string input begins with the single string produced by `expr`. |
+| `endswith(expr)` | Reports whether the string input ends with the single string produced by `expr`. |
+| `contains(expr)` | Reports whether the string input contains the single string produced by `expr`. |
 
 Numbers, strings, arrays, and objects support addition with values of the same
 kind. Object addition keeps the right-hand value for duplicate keys. Numeric
@@ -273,8 +347,18 @@ elements where they traverse collections. Combining nested arrays
 or objects with `add` also charges their members. A limit violation reports an
 error and produces no configuration output.
 
+Fallback, conditionals, and bindings add no limit names. A `//` chain is one
+AST node however long it is, nested bindings and conditionals consume
+`call-depth`, and variable references and the branch or binding bodies that
+run charge results and string bytes like any other expression.
+
 Query diagnostics report a zero-based byte offset and one-based line and
-Unicode-scalar column. For example, `"é" @` reports byte 5, column 5.
+Unicode-scalar column. For example, `"é" @` reports byte 5, column 5. A
+`$name` with no enclosing binding is a parse error, even in a branch that
+would not run: `. | $missing` reports
+`cfx: parse at byte 4 (line 1, column 5): unbound variable "$missing"`. A `$`
+not followed by an identifier reports `expected variable name`, and
+`$name.foo` reports `trailing input`; write `$name | .foo` instead.
 
 ## Output and exit status
 
@@ -285,7 +369,8 @@ file.
 
 A direct identity query (`.`, including parentheses) retains CFX type
 assertions when writing CFX. Constructed or transformed results do not carry
-assertions. Conversion to CONF or INI also omits CFX assertions. Comments and
+assertions, and fallback, conditionals, and bindings are not identity
+expressions. Conversion to CONF or INI also omits CFX assertions. Comments and
 source formatting are omitted for every query.
 
 Each result is encoded separately as a configuration document. For CONF or INI

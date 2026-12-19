@@ -179,6 +179,10 @@ func TestQueryHelpAndExamples(t *testing.T) {
 		{"conf to ini", []string{"--mode", "conf", "--output", "ini", "."}, "host = localhost\n", "host = localhost\n"},
 		{"cfx port", []string{"--mode", "cfx", "{port: .port}"}, "port = 8080\n", "port = 8080\n"},
 		{"cfx string", []string{"--mode", "cfx", "{message: .message}"}, "message = \"ready\"\n", "message = \"ready\"\n"},
+		{"cfx fallback", []string{"--mode", "cfx", "{port: (.missing // .port)}"}, "port = 8080\n", "port = 8080\n"},
+		{"cfx conditional", []string{"--mode", "cfx", "{enabled: (if .enabled then true else false end)}"}, "enabled = true\n", "enabled = true\n"},
+		{"cfx binding", []string{"--mode", "cfx", `{name: (.name as $n | $n)}`}, "name = \"cfx\"\n", "name = \"cfx\"\n"},
+		{"cfx string predicate", []string{"--mode", "cfx", `{ok: (.name | startswith("cf"))}`}, "name = \"cfx\"\n", "ok = true\n"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -198,6 +202,14 @@ func TestQueryHelpAndExamples(t *testing.T) {
 		var stdout, stderr bytes.Buffer
 		status := run([]string{"query", "--mode", "auto", "{port: .port}", path}, strings.NewReader(""), &stdout, &stderr)
 		if status != 0 || stdout.String() != "port = 8080\n" || stderr.Len() != 0 {
+			t.Fatalf("status=%d stdout=%q stderr=%q", status, stdout.String(), stderr.String())
+		}
+	})
+
+	t.Run("unbound variable", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		status := runQueryCLI([]string{"--mode", "cfx", "$x"}, strings.NewReader(""), &stdout, &stderr)
+		if status != 1 || stdout.Len() != 0 || stderr.String() != "cfx: parse at byte 0 (line 1, column 1): unbound variable \"$x\"\n" {
 			t.Fatalf("status=%d stdout=%q stderr=%q", status, stdout.String(), stderr.String())
 		}
 	})

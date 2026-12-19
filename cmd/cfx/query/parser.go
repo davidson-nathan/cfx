@@ -168,6 +168,10 @@ const (
 	nCompare
 	nAdd
 	nGroup
+	nFallback
+	nConditional
+	nBinding
+	nVariable
 )
 
 type pathStep struct {
@@ -199,6 +203,7 @@ type parser struct {
 	positions         map[int]Span
 	pos, nodes, depth int
 	limits            Limits
+	bindings          []string
 }
 
 func Parse(src string, limits Limits) (*Program, error) {
@@ -294,6 +299,16 @@ func lex(src string) ([]token, error) {
 		if i+1 < len(src) && strings.Contains(" == != <= >= ", " "+src[i:i+2]+" ") {
 			i += 2
 			out = append(out, token{src[start:i], "op", start, i})
+			continue
+		}
+		if i+1 < len(src) && src[i:i+2] == "//" {
+			i += 2
+			out = append(out, token{src[start:i], "op", start, i})
+			continue
+		}
+		if c == '$' {
+			i++
+			out = append(out, token{src[start:i], "$", start, i})
 			continue
 		}
 		if strings.ContainsRune(".|,+()[]{}:", rune(c)) {
@@ -406,7 +421,7 @@ func (p *parser) parseComma() (*node, error) {
 	return p.make(node{kind: nComma, span: Span{first.span.Start, xs[len(xs)-1].span.End, first.span.Line, first.span.Column}, children: xs})
 }
 func (p *parser) parsePipe() (*node, error) {
-	n, e := p.parseCompare()
+	n, e := p.parseTerm()
 	if e != nil {
 		return nil, e
 	}
@@ -414,7 +429,7 @@ func (p *parser) parsePipe() (*node, error) {
 		if _, ok := p.accept("|"); !ok {
 			break
 		}
-		r, e := p.parseCompare()
+		r, e := p.parseTerm()
 		if e != nil {
 			return nil, e
 		}
@@ -425,12 +440,77 @@ func (p *parser) parsePipe() (*node, error) {
 	}
 	return n, nil
 }
+
+func (p *parser) parseTerm() (*node, error) {
+	n, err := p.parseFallback()
+	if err != nil {
+		return nil, err
+	}
+	if p.peek().kind != "ident" || p.peek().text != "as" {
+		return n, nil
+	}
+	p.take()
+	dollar := p.peek()
+	if dollar.kind != "$" {
+		return nil, p.fail(dollar, "expected $")
+	}
+	p.take()
+	name := p.peek()
+	if name.kind != "ident" {
+		return nil, &Error{Kind: "parse", Message: "expected variable name", Span: p.span(dollar.start, name.end)}
+	}
+	p.take()
+	if _, ok := p.accept("|"); !ok {
+		return nil, p.fail(p.peek(), "expected |")
+	}
+	p.depth++
+	defer func() { p.depth-- }()
+	if int64(p.depth) > p.limits.CallDepth {
+		return nil, &Error{Kind: "parse", Message: "call depth limit exceeded", Span: p.span(dollar.start, name.end)}
+	}
+	p.bindings = append(p.bindings, name.text)
+	body, err := p.parsePipe()
+	p.bindings = p.bindings[:len(p.bindings)-1]
+	if err != nil {
+		return nil, err
+	}
+	return p.make(node{
+		kind:     nBinding,
+		name:     name.text,
+		span:     Span{n.span.Start, body.span.End, n.span.Line, n.span.Column},
+		children: []*node{n, body},
+	})
+}
+
+func (p *parser) parseFallback() (*node, error) {
+	n, err := p.parseCompare()
+	if err != nil {
+		return nil, err
+	}
+	if p.peek().text != "//" {
+		return n, nil
+	}
+	children := []*node{n}
+	for p.peek().text == "//" {
+		p.take()
+		next, err := p.parseCompare()
+		if err != nil {
+			return nil, err
+		}
+		children = append(children, next)
+	}
+	return p.make(node{
+		kind:     nFallback,
+		span:     Span{n.span.Start, children[len(children)-1].span.End, n.span.Line, n.span.Column},
+		children: children,
+	})
+}
 func (p *parser) parseCompare() (*node, error) {
 	n, e := p.parseAdd()
 	if e != nil {
 		return nil, e
 	}
-	if p.peek().kind == "op" {
+	if p.peek().kind == "op" && strings.Contains(" == != < <= > >= ", " "+p.peek().text+" ") {
 		op := p.take()
 		r, e := p.parseAdd()
 		if e != nil {
@@ -471,7 +551,8 @@ func (p *parser) parsePrimary() (*node, error) {
 	if t.text == "." {
 		n := node{kind: nPath, span: p.span(t.start, t.end)}
 		for {
-			if len(n.steps) == 0 && p.peek().kind == "ident" {
+			if len(n.steps) == 0 && p.peek().kind == "ident" &&
+				(p.peek().start == t.end || !isExpressionBoundary(p.peek().text)) {
 				id := p.take()
 				n.steps = append(n.steps, pathStep{kind: 'k', key: id.text})
 				n.span.End = id.end
@@ -601,6 +682,54 @@ func (p *parser) parsePrimary() (*node, error) {
 		}
 		return p.make(n)
 	}
+	if t.kind == "$" {
+		name := p.take()
+		if name.kind != "ident" {
+			return nil, &Error{Kind: "parse", Message: "expected variable name", Span: p.span(t.start, name.end)}
+		}
+		bound := false
+		for i := len(p.bindings) - 1; i >= 0; i-- {
+			if p.bindings[i] == name.text {
+				bound = true
+				break
+			}
+		}
+		if !bound {
+			return nil, &Error{Kind: "parse", Message: fmt.Sprintf("unbound variable %q", "$"+name.text), Span: p.span(t.start, name.end)}
+		}
+		return p.make(node{kind: nVariable, name: name.text, span: p.span(t.start, name.end)})
+	}
+	if t.kind == "ident" && t.text == "if" {
+		condition, err := p.parseComma()
+		if err != nil {
+			return nil, err
+		}
+		if p.peek().kind != "ident" || p.peek().text != "then" {
+			return nil, p.fail(p.peek(), "expected then")
+		}
+		p.take()
+		thenBranch, err := p.parseComma()
+		if err != nil {
+			return nil, err
+		}
+		if p.peek().kind != "ident" || p.peek().text != "else" {
+			return nil, p.fail(p.peek(), "expected else")
+		}
+		p.take()
+		elseBranch, err := p.parseComma()
+		if err != nil {
+			return nil, err
+		}
+		if p.peek().kind != "ident" || p.peek().text != "end" {
+			return nil, p.fail(p.peek(), "expected end")
+		}
+		end := p.take()
+		return p.make(node{
+			kind:     nConditional,
+			span:     p.span(t.start, end.end),
+			children: []*node{condition, thenBranch, elseBranch},
+		})
+	}
 	if t.kind == "number" {
 		v, e := ParseNumber(t.text)
 		if e != nil {
@@ -629,7 +758,7 @@ func (p *parser) parsePrimary() (*node, error) {
 			return p.make(node{kind: nBuiltin, name: t.text, span: p.span(t.start, t.end)})
 		}
 		if _, ok := p.accept("("); ok {
-			if t.text != "select" && t.text != "map" && t.text != "has" && t.text != "sort_by" {
+			if t.text != "select" && t.text != "map" && t.text != "has" && t.text != "sort_by" && t.text != "startswith" && t.text != "endswith" && t.text != "contains" {
 				return nil, p.fail(t, "unsupported function "+t.text)
 			}
 			n := node{kind: nCall, name: t.text, span: p.span(t.start, t.end)}
@@ -658,4 +787,13 @@ func (p *parser) parsePrimary() (*node, error) {
 		return nil, p.fail(t, "bare identifier is not an expression")
 	}
 	return nil, p.fail(t, "expected expression")
+}
+
+func isExpressionBoundary(text string) bool {
+	switch text {
+	case "as", "then", "else", "end":
+		return true
+	default:
+		return false
+	}
 }

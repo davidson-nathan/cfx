@@ -60,9 +60,11 @@ result, 2 usage error.
 
 The query language is a closed language inspired by tools such as jq. It
 supports paths, array iteration and indexes, literals, arrays and objects,
-pipes, commas, comparisons, addition, and the documented builtins. It does not
-support variables, assignment, conditionals, update operators, or arbitrary
-functions from other query languages.
+pipes, commas, comparisons, addition, fallback (a // b), conditionals
+(if a then b else c end), immutable lexical bindings (expr as $name | body),
+and the documented builtins, including startswith, endswith, and contains. It
+does not support assignment, update operators, or arbitrary functions from
+other query languages.
 `
 
 type options struct {

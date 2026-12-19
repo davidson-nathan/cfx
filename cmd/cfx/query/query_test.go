@@ -190,7 +190,7 @@ func TestNumericRulesAndOrdering(t *testing.T) {
 }
 
 func TestClosedGrammarAndDiagnosticSpans(t *testing.T) {
-	for _, src := range []string{".a // 0", "if true then 1 else 2 end", ".a?", "foo", "foo()", "keys()", "1 +", "[1,]", "{\"x\"}", "1 < 2 < 3", ".a trailing"} {
+	for _, src := range []string{".a?", "foo", "foo()", "keys()", "1 +", "[1,]", "{\"x\"}", "1 < 2 < 3", ".a trailing"} {
 		if _, err := Parse(src, Limits{}); err == nil {
 			t.Errorf("Parse(%q) unexpectedly succeeded", src)
 		}
@@ -202,6 +202,240 @@ func TestClosedGrammarAndDiagnosticSpans(t *testing.T) {
 	}
 	if qerr.Span.Line != 2 || qerr.Span.Column != 3 || !strings.HasPrefix(err.Error(), "cfx: parse at byte ") {
 		t.Fatalf("diagnostic = %#v, %v", qerr, err)
+	}
+}
+
+func TestQueryNewSyntax(t *testing.T) {
+	input := Object(map[string]Value{"items": Array(Null(), Integer(3)), "n": Integer(5)})
+	cases := []struct {
+		query string
+		input Value
+		want  []Value
+	}{
+		{`null // 1`, Null(), []Value{Integer(1)}},
+		{`false // 1`, Null(), []Value{Integer(1)}},
+		{`0 // 1`, Null(), []Value{Integer(0)}},
+		{`"" // 1`, Null(), []Value{String("")}},
+		{`empty // 1`, Null(), []Value{Integer(1)}},
+		{`.items[] // 9`, input, []Value{Integer(3)}},
+		{`.items[] | . // 9`, input, []Value{Integer(9), Integer(3)}},
+		{`if true then 1 else 2 end`, Null(), []Value{Integer(1)}},
+		{`if false then 1 else 2 end`, Null(), []Value{Integer(2)}},
+		{`if 0 then 1 else 2 end`, Null(), []Value{Integer(1)}},
+		{`if empty then 1 else 2 end`, Null(), nil},
+		{`if true, false then 1 else 2 end`, Null(), []Value{Integer(1), Integer(2)}},
+		{`if true then 1 else .x end`, Null(), []Value{Integer(1)}},
+		{`1 as $x | $x`, Null(), []Value{Integer(1)}},
+		{`1 as $if | $if`, Null(), []Value{Integer(1)}},
+		{`1 as $x | 2 as $y | $x + $y`, Null(), []Value{Integer(3)}},
+		{`.items[] as $x | $x + 1`, Object(map[string]Value{"items": Array(Integer(1), Integer(2))}), []Value{Integer(2), Integer(3)}},
+		{`. key`, Object(map[string]Value{"key": Integer(7)}), []Value{Integer(7)}},
+		{`empty as $x | 1`, Null(), nil},
+		{`{n: 5} as $x | .n + ($x | .n)`, input, []Value{Integer(10)}},
+		{`"abc" | startswith("ab")`, Null(), []Value{Boolean(true)}},
+		{`"abc" | endswith("bc")`, Null(), []Value{Boolean(true)}},
+		{`"abc" | contains("b")`, Null(), []Value{Boolean(true)}},
+		{`"abc" | contains("")`, Null(), []Value{Boolean(true)}},
+		{`"abc" | startswith("ab" + "c")`, Null(), []Value{Boolean(true)}},
+		{`{if: 1, as: 2, then: 3}`, Null(), []Value{Object(map[string]Value{"if": Integer(1), "as": Integer(2), "then": Integer(3)})}},
+		{`{if}`, Object(map[string]Value{"if": Integer(7)}), []Value{Object(map[string]Value{"if": Integer(7)})}},
+		{`.end`, Object(map[string]Value{"end": Integer(8)}), []Value{Integer(8)}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.query, func(t *testing.T) {
+			got := run(t, tc.query, tc.input)
+			if len(got) != len(tc.want) {
+				t.Fatalf("got %#v, want %#v", got, tc.want)
+			}
+			for i := range got {
+				if !Equal(got[i], tc.want[i]) {
+					t.Errorf("result %d = %#v, want %#v", i, got[i], tc.want[i])
+				}
+			}
+		})
+	}
+	program, err := Parse(`1 // 2 // 3`, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if program.root.kind != nFallback || len(program.root.children) != 3 {
+		t.Fatalf("fallback AST = %#v", program.root)
+	}
+}
+
+func TestQueryNewSyntaxErrors(t *testing.T) {
+	cases := []struct {
+		query, kind, message  string
+		start, end, line, col int
+	}{
+		{`$x`, "parse", `unbound variable "$x"`, 0, 2, 1, 1},
+		{`1 as $x | $y`, "parse", `unbound variable "$y"`, 10, 12, 1, 11},
+		{`$x as $x | 1`, "parse", `unbound variable "$x"`, 0, 2, 1, 1},
+		{`1 as x | 1`, "parse", "expected $", 5, 6, 1, 6},
+		{`1 as $ | 1`, "parse", "expected variable name", 5, 8, 1, 6},
+		{`1 as $x 1`, "parse", "expected |", 8, 9, 1, 9},
+		{`null + 1`, "evaluation", "addition requires values of the same kind", 0, 8, 1, 1},
+		{`if true then 1 end`, "parse", "expected else", 15, 18, 1, 16},
+		{`if true 1 else 2 end`, "parse", "expected then", 8, 9, 1, 9},
+		{`if true then 1 else 2`, "parse", "expected end", 21, 21, 1, 22},
+		{`1 //`, "parse", "expected expression", 4, 4, 1, 5},
+		{`// 1`, "parse", "expected expression", 0, 2, 1, 1},
+		{`1 as $x | $x.foo`, "parse", "trailing input", 12, 13, 1, 13},
+		{`1 | startswith("a")`, "evaluation", "startswith requires a string input", 4, 19, 1, 5},
+		{`"a" | startswith(1)`, "evaluation", "startswith argument must produce exactly one string", 6, 19, 1, 7},
+		{`"a" | startswith()`, "parse", "startswith requires exactly one argument", 6, 16, 1, 7},
+		{`"a" | startswith("a", "b")`, "parse", "startswith requires exactly one argument", 6, 16, 1, 7},
+	}
+	for _, tc := range cases {
+		t.Run(tc.query, func(t *testing.T) {
+			_, err := Evaluate(tc.query, Null(), Limits{})
+			qe, ok := err.(*Error)
+			if !ok {
+				t.Fatalf("error = %T %v", err, err)
+			}
+			if qe.Kind != tc.kind || qe.Message != tc.message ||
+				qe.Span.Start != tc.start || qe.Span.End != tc.end ||
+				qe.Span.Line != tc.line || qe.Span.Column != tc.col {
+				t.Fatalf("error = %#v, want %s %q at [%d,%d) line %d column %d", qe, tc.kind, tc.message, tc.start, tc.end, tc.line, tc.col)
+			}
+		})
+	}
+	unresolved := &Program{
+		source: "$missing",
+		root:   &node{kind: nVariable, name: "missing", span: Span{Start: 0, End: 8, Line: 1, Column: 1}},
+		limits: Limits{}.normalized(),
+	}
+	_, err := unresolved.Evaluate(Null())
+	qe, ok := err.(*Error)
+	if !ok || qe.Kind != "parse" || qe.Message != `unbound variable "$missing"` || qe.Span.Start != 0 || qe.Span.End != 8 {
+		t.Fatalf("unresolved AST variable error = %#v", err)
+	}
+	if _, err := Parse(`1 / 2`, Limits{}); err == nil || !strings.Contains(err.Error(), `unexpected character '/'`) {
+		t.Fatalf("single slash error = %v", err)
+	}
+	if _, err := Evaluate(`1, $x`, Null(), Limits{}); err == nil || !strings.Contains(err.Error(), `unbound variable "$x"`) {
+		t.Fatalf("sibling variable error = %v", err)
+	}
+	_, err = Parse(`. | $missing`, Limits{})
+	if err == nil || err.Error() != `cfx: parse at byte 4 (line 1, column 5): unbound variable "$missing"` {
+		t.Fatalf("unbound variable diagnostic = %v", err)
+	}
+}
+
+func TestQueryPrecedence(t *testing.T) {
+	for _, tc := range []struct {
+		query string
+		input Value
+		want  Value
+	}{
+		{`1 | null // 2`, Null(), Integer(2)},
+		{`null // 1 | . + 10`, Null(), Integer(11)},
+		{`1 + 2 // 3`, Null(), Integer(3)},
+		{`if true then 1 else 2 end + 1`, Null(), Integer(2)},
+		{`1 as $x | $x + 2 | . + 3`, Null(), Integer(6)},
+	} {
+		got := run(t, tc.query, tc.input)
+		if len(got) != 1 || !Equal(got[0], tc.want) {
+			t.Errorf("%s = %#v, want %#v", tc.query, got, tc.want)
+		}
+	}
+	p, err := Parse(`1 as $x | 2 | 3`, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.root.kind != nBinding || p.root.children[1].kind != nPipe {
+		t.Fatalf("binding body did not extend over the pipe chain: %#v", p.root)
+	}
+}
+
+func TestBindingScope(t *testing.T) {
+	for _, tc := range []struct {
+		query string
+		input Value
+		want  []Value
+	}{
+		{`1 as $x | (2 as $x | $x)`, Null(), []Value{Integer(2)}},
+		{`{n: 5} as $x | .n + ($x | .n)`, Object(map[string]Value{"n": Integer(5)}), []Value{Integer(10)}},
+		{`1 as $x | [1, 2] | map($x)`, Null(), []Value{Array(Integer(1), Integer(1))}},
+		{`empty as $x | $x`, Null(), nil},
+	} {
+		got := run(t, tc.query, tc.input)
+		if len(got) != len(tc.want) {
+			t.Errorf("%s = %#v, want %#v", tc.query, got, tc.want)
+			continue
+		}
+		for i := range got {
+			if !Equal(got[i], tc.want[i]) {
+				t.Errorf("%s result %d = %#v, want %#v", tc.query, i, got[i], tc.want[i])
+			}
+		}
+	}
+	for _, query := range []string{`$x as $x | 1`, `1 as $x | 1, $x`, `1 as $x | (2 as $x | $x), $x`} {
+		if _, err := Parse(query, Limits{}); err == nil {
+			t.Errorf("Parse(%q) unexpectedly resolved an out-of-scope variable", query)
+		}
+	}
+}
+
+func TestNewConstructLimits(t *testing.T) {
+	for _, tc := range []struct {
+		query string
+		limit int64
+	}{
+		{`1 // 2 // 3`, 4},
+		{`if true then 1 else 2 end`, 4},
+		{`1 as $x | $x`, 3},
+	} {
+		if _, err := Parse(tc.query, Limits{ASTNodes: tc.limit}); err != nil {
+			t.Errorf("Parse(%q) at ASTNodes %d: %v", tc.query, tc.limit, err)
+		}
+		if _, err := Parse(tc.query, Limits{ASTNodes: tc.limit - 1}); err == nil {
+			t.Errorf("Parse(%q) accepted ASTNodes %d", tc.query, tc.limit-1)
+		}
+	}
+	for _, tc := range []struct {
+		query string
+		limit int64
+	}{
+		{`1 as $x | ($x, $x)`, 3},
+		{`"abcdef" as $x | $x`, 2},
+		{`if true, true then 1 else 2 end`, 4},
+		{`1 // 2`, 1},
+	} {
+		if _, err := Evaluate(tc.query, Null(), Limits{Results: tc.limit}); err != nil {
+			t.Errorf("Evaluate(%q) at Results %d: %v", tc.query, tc.limit, err)
+		}
+		if tc.limit > 1 {
+			if _, err := Evaluate(tc.query, Null(), Limits{Results: tc.limit - 1}); err == nil {
+				t.Errorf("Evaluate(%q) accepted Results %d", tc.query, tc.limit-1)
+			}
+		}
+	}
+	if _, err := Evaluate(`null // 2`, Null(), Limits{Results: 1}); err == nil {
+		t.Fatal("fallback evaluated its second operand beyond the result limit")
+	}
+	if _, err := Evaluate(`"abcdef" as $x | $x`, Null(), Limits{StringBytes: 12}); err != nil {
+		t.Fatalf("string bytes at boundary: %v", err)
+	}
+	if _, err := Evaluate(`"abcdef" as $x | $x`, Null(), Limits{StringBytes: 11}); err == nil {
+		t.Fatal("binding variable emissions exceeded string byte budget")
+	}
+	if _, err := Evaluate(`"abc" as $x | startswith($x)`, String("abc"), Limits{VisitedElements: 1}); err != nil {
+		t.Fatalf("string predicate charged visited elements: %v", err)
+	}
+	if _, err := Parse(strings.Repeat(`1 as $x | `, 1000)+`1`, Limits{CallDepth: 32}); err == nil || !strings.Contains(err.Error(), "call depth limit exceeded") {
+		t.Fatalf("deep binding parse error = %v", err)
+	}
+	if _, err := Parse(strings.Repeat(`1 as $x | `, 8)+`1`, Limits{}); err != nil {
+		t.Fatalf("eight nested bindings: %v", err)
+	}
+	root := &node{kind: nLiteral, value: Integer(1), span: Span{Line: 1, Column: 1}}
+	for i := 0; i < 10; i++ {
+		root = &node{kind: nBinding, name: "x", span: Span{Line: 1, Column: 1}, children: []*node{{kind: nLiteral, value: Integer(1)}, root}}
+	}
+	program := &Program{source: "1", root: root, limits: Limits{CallDepth: 2}.normalized()}
+	if _, err := program.Evaluate(Null()); err == nil || !strings.Contains(err.Error(), "call depth limit exceeded") {
+		t.Fatalf("deep AST evaluation error = %v", err)
 	}
 }
 
@@ -332,7 +566,7 @@ func TestTostringEnforcesStringBudget(t *testing.T) {
 }
 
 func FuzzParseAndEvaluate(f *testing.F) {
-	for _, seed := range []string{".", `.items[] | .n`, `[1, 2, 3]`, `{name: "Ada"}`, `select(.enabled)`, `1 + 2`, `"bad\q"`, `1e-9999`, `if x then y end`} {
+	for _, seed := range []string{".", `.items[] | .n`, `[1, 2, 3]`, `{name: "Ada"}`, `select(.enabled)`, `1 + 2`, `"bad\q"`, `1e-9999`, `if x then y end`, `null // 1`, `if . then 1 else 2 end`, `1 as $x | $x`, `"abc" | startswith("a")`} {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, src string) {
@@ -425,6 +659,7 @@ func TestUnicodePositions(t *testing.T) {
 	}{
 		{`"é" @`, 1, 5, 5},
 		{"\"🙂\"\n  @", 2, 3, 9},
+		{`"é" | $x`, 1, 7, 7},
 	} {
 		_, err := Parse(tc.src, Limits{})
 		e, ok := err.(*Error)
@@ -462,11 +697,18 @@ func TestIdentityDetection(t *testing.T) {
 	for _, tc := range []struct {
 		src  string
 		want bool
-	}{{".", true}, {"((.))", true}, {". | .", false}, {".a", false}, {"{}", false}} {
+	}{{".", true}, {"((.))", true}, {". | .", false}, {".a", false}, {"{}", false}, {`. as $x | $x`, false}, {`if true then . else . end`, false}, {`null // .`, false}} {
 		p, err := Parse(tc.src, Limits{})
 		if err != nil || p.IsIdentity() != tc.want {
 			t.Errorf("%s: %v", tc.src, err)
 		}
+	}
+	p, err := Parse(`if true then .a.b else . end`, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.CheckNestedPaths(false); err == nil || !strings.Contains(err.Error(), "nested path lookup is not allowed") {
+		t.Fatalf("nested path in conditional branch was not rejected: %v", err)
 	}
 }
 

@@ -20,6 +20,13 @@ type evaluator struct {
 	limits                        Limits
 	results, visited, stringBytes int64
 	depth                         int
+	binding                       *binding
+}
+
+type binding struct {
+	name  string
+	value Value
+	outer *binding
 }
 
 func Evaluate(src string, input Value, limits Limits) ([]Value, error) {
@@ -222,6 +229,76 @@ func (e *evaluator) eval(n *node, input Value) ([]Value, error) {
 		return []Value{n.value}, nil
 	case nGroup:
 		return e.eval(n.children[0], input)
+	case nVariable:
+		for current := e.binding; current != nil; current = current.outer {
+			if current.name == n.name {
+				if err := e.tickResult(n, current.value); err != nil {
+					return nil, err
+				}
+				return []Value{current.value}, nil
+			}
+		}
+		return nil, e.failure(n, "parse", fmt.Sprintf("unbound variable %q", "$"+n.name))
+	case nFallback:
+		for _, child := range n.children {
+			values, err := e.eval(child, input)
+			if err != nil {
+				return nil, err
+			}
+			truthy := make([]Value, 0, len(values))
+			for _, value := range values {
+				if value.Truthy() {
+					truthy = append(truthy, value)
+				}
+			}
+			if len(truthy) > 0 {
+				return truthy, nil
+			}
+		}
+		return nil, nil
+	case nConditional:
+		if err := e.enter(n); err != nil {
+			return nil, err
+		}
+		defer func() { e.depth-- }()
+		conditions, err := e.eval(n.children[0], input)
+		if err != nil {
+			return nil, err
+		}
+		var out []Value
+		for _, condition := range conditions {
+			branch := n.children[2]
+			if condition.Truthy() {
+				branch = n.children[1]
+			}
+			values, err := e.eval(branch, input)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, values...)
+		}
+		return out, nil
+	case nBinding:
+		if err := e.enter(n); err != nil {
+			return nil, err
+		}
+		defer func() { e.depth-- }()
+		values, err := e.eval(n.children[0], input)
+		if err != nil {
+			return nil, err
+		}
+		var out []Value
+		for _, value := range values {
+			previous := e.binding
+			e.binding = &binding{name: n.name, value: value, outer: previous}
+			body, err := e.eval(n.children[1], input)
+			e.binding = previous
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, body...)
+		}
+		return out, nil
 	case nComma:
 		var out []Value
 		for _, c := range n.children {
@@ -326,6 +403,15 @@ func (e *evaluator) eval(n *node, input Value) ([]Value, error) {
 		return e.call(n, input)
 	}
 	return nil, e.failure(n, "evaluation", "unsupported expression")
+}
+
+func (e *evaluator) enter(n *node) error {
+	e.depth++
+	if int64(e.depth) > e.limits.CallDepth {
+		e.depth--
+		return e.failure(n, "evaluation", "call depth limit exceeded")
+	}
+	return nil
 }
 
 func (e *evaluator) path(n *node, input Value) ([]Value, error) {
@@ -650,10 +736,8 @@ func (e *evaluator) builtin(n *node, in Value) ([]Value, error) {
 }
 
 func (e *evaluator) call(n *node, in Value) ([]Value, error) {
-	e.depth++
-	if int64(e.depth) > e.limits.CallDepth {
-		e.depth--
-		return nil, e.failure(n, "evaluation", "call depth limit exceeded")
+	if err := e.enter(n); err != nil {
+		return nil, err
 	}
 	defer func() { e.depth-- }()
 	if (n.name == "map" || n.name == "select" || n.name == "sort_by") && len(n.children) != 1 {
@@ -663,6 +747,31 @@ func (e *evaluator) call(n *node, in Value) ([]Value, error) {
 		return nil, e.failure(n, "evaluation", "has requires one argument")
 	}
 	switch n.name {
+	case "startswith", "endswith", "contains":
+		if in.Kind != StringKind {
+			return nil, e.failure(n, "evaluation", n.name+" requires a string input")
+		}
+		arguments, err := e.eval(n.children[0], in)
+		if err != nil {
+			return nil, err
+		}
+		if len(arguments) != 1 || arguments[0].Kind != StringKind {
+			return nil, e.failure(n, "evaluation", n.name+" argument must produce exactly one string")
+		}
+		var matched bool
+		switch n.name {
+		case "startswith":
+			matched = strings.HasPrefix(in.String, arguments[0].String)
+		case "endswith":
+			matched = strings.HasSuffix(in.String, arguments[0].String)
+		default:
+			matched = strings.Contains(in.String, arguments[0].String)
+		}
+		result := Boolean(matched)
+		if err := e.tickResult(n, result); err != nil {
+			return nil, err
+		}
+		return []Value{result}, nil
 	case "map":
 		if in.Kind != ArrayKind {
 			return nil, e.failure(n, "evaluation", "map requires an array")
