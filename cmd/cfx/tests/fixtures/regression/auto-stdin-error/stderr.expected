@@ -1,0 +1,1 @@
+cfx: mode auto requires a filename; specify --mode conf, --mode ini, or --mode cfx

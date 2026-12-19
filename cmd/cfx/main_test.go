@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -88,6 +89,93 @@ func TestQueryFromFileAndInputLimits(t *testing.T) {
 	status = runQueryCLI([]string{"--mode", "cfx", "--limit", "input-bytes=2"}, strings.NewReader("abc"), &stdout, &stderr)
 	if status != 1 || stdout.Len() != 0 || stderr.String() != "cfx: input error: input byte limit exceeded\n" {
 		t.Fatalf("bounded input: status=%d stdout=%q stderr=%q", status, stdout.String(), stderr.String())
+	}
+	stdout.Reset()
+	stderr.Reset()
+	status = runQueryCLI([]string{"--mode", "cfx", "--limit", "input-bytes=10", "."}, strings.NewReader("value = 8\n"), &stdout, &stderr)
+	if status != 0 || stdout.String() != "value = 8\n" || stderr.Len() != 0 {
+		t.Fatalf("stdin at limit: status=%d stdout=%q stderr=%q", status, stdout.String(), stderr.String())
+	}
+	stdout.Reset()
+	stderr.Reset()
+	status = runQueryCLI([]string{"--mode", "auto", "--limit", "input-bytes=10", ".", inputPath}, strings.NewReader(""), &stdout, &stderr)
+	if status != 0 || stdout.String() != "value = 8\n" || stderr.Len() != 0 {
+		t.Fatalf("file at limit: status=%d stdout=%q stderr=%q", status, stdout.String(), stderr.String())
+	}
+	stdout.Reset()
+	stderr.Reset()
+	status = runQueryCLI([]string{"--mode", "auto", "--limit", "input-bytes=9", ".", inputPath}, strings.NewReader(""), &stdout, &stderr)
+	if status != 1 || stdout.Len() != 0 || stderr.String() != "cfx: input error: input byte limit exceeded\n" {
+		t.Fatalf("file over limit: status=%d stdout=%q stderr=%q", status, stdout.String(), stderr.String())
+	}
+	brokenPath := filepath.Join(dir, "broken.cfx")
+	if err := os.WriteFile(brokenPath, []byte("broken = [\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	stdout.Reset()
+	stderr.Reset()
+	status = runQueryCLI([]string{"--mode", "auto", ".", brokenPath}, strings.NewReader(""), &stdout, &stderr)
+	if status != 1 || stdout.Len() != 0 || !strings.HasPrefix(stderr.String(), "cfx:") || strings.Contains(stderr.String(), "input error") {
+		t.Fatalf("file parse error: status=%d stdout=%q stderr=%q", status, stdout.String(), stderr.String())
+	}
+}
+
+// sizeHintReader reports a content size hint that may be smaller than the
+// bytes it yields, modeling a file whose size changes after it is opened.
+type sizeHintReader struct {
+	data []byte
+	hint int64
+	read int64
+}
+
+func (r *sizeHintReader) Read(p []byte) (int, error) {
+	if len(r.data) == 0 {
+		return 0, io.EOF
+	}
+	n := copy(p, r.data)
+	r.data = r.data[n:]
+	r.read += int64(n)
+	return n, nil
+}
+
+func (r *sizeHintReader) Size() int64 { return r.hint }
+
+func TestReadBoundedSizeHint(t *testing.T) {
+	const limit = 8
+	hinted := &sizeHintReader{data: []byte("0123456789abcdef"), hint: 1}
+	data, err := readBounded(hinted, limit)
+	if !errors.Is(err, errInputLimit) || data != nil {
+		t.Fatalf("readBounded = %q, %v; want nil, %v", data, err, errInputLimit)
+	}
+	if hinted.read > limit+1 {
+		t.Fatalf("read %d bytes from a hinted reader, want at most %d", hinted.read, limit+1)
+	}
+	exact := &sizeHintReader{data: []byte("01234567"), hint: limit}
+	data, err = readBounded(exact, limit)
+	if err != nil || string(data) != "01234567" {
+		t.Fatalf("exact read = %q, %v", data, err)
+	}
+}
+
+func TestOutputLimitBoundary(t *testing.T) {
+	const queryText = "{a: 1}, {b: 2}"
+	var stdout, stderr bytes.Buffer
+	status := runQueryCLI([]string{"--mode", "cfx", "--null-input", queryText}, strings.NewReader(""), &stdout, &stderr)
+	if status != 0 || stdout.String() != "a = 1\nb = 2\n" || stderr.Len() != 0 {
+		t.Fatalf("baseline: status=%d stdout=%q stderr=%q", status, stdout.String(), stderr.String())
+	}
+	exact := stdout.Len()
+	stdout.Reset()
+	stderr.Reset()
+	status = runQueryCLI([]string{"--mode", "cfx", "--null-input", "--limit", "output-bytes=" + strconv.Itoa(exact), queryText}, strings.NewReader(""), &stdout, &stderr)
+	if status != 0 || stdout.String() != "a = 1\nb = 2\n" || stderr.Len() != 0 {
+		t.Fatalf("at limit: status=%d stdout=%q stderr=%q", status, stdout.String(), stderr.String())
+	}
+	stdout.Reset()
+	stderr.Reset()
+	status = runQueryCLI([]string{"--mode", "cfx", "--null-input", "--limit", "output-bytes=" + strconv.Itoa(exact-1), queryText}, strings.NewReader(""), &stdout, &stderr)
+	if status != 1 || stdout.Len() != 0 || stderr.String() != "cfx: output byte limit exceeded\n" {
+		t.Fatalf("over limit: status=%d stdout=%q stderr=%q", status, stdout.String(), stderr.String())
 	}
 }
 
@@ -330,5 +418,77 @@ func TestGuideFilterExample(t *testing.T) {
 	status := runQueryCLI([]string{"--mode", "cfx", `{names: ([.items[] | select(.active) | .name])}`}, strings.NewReader(input), &stdout, &stderr)
 	if status != 0 || stdout.String() != "names = [\"a\"]\n" || stderr.Len() != 0 {
 		t.Fatalf("status=%d stdout=%q stderr=%q", status, stdout.String(), stderr.String())
+	}
+}
+
+// corpusCase describes one committed CLI regression invocation. Input is fed on
+// stdin when Stdin is set and is otherwise passed as the positional path so
+// auto mode can resolve its extension.
+type corpusCase struct {
+	Mode      string   `json:"mode"`
+	Stdin     bool     `json:"stdin"`
+	Input     string   `json:"input"`
+	ExtraArgs []string `json:"extra_args"`
+}
+
+// TestCLIRegressionCorpus replays the committed CLI corpus and compares
+// stdout, stderr, and exit status against expected outputs captured from the baseline.
+// Expected files are not regenerated here: a mismatch is a behavior change and
+// must be approved before the expected outputs are updated.
+func TestCLIRegressionCorpus(t *testing.T) {
+	const corpusRoot = "tests/fixtures/regression"
+	entries, err := os.ReadDir(corpusRoot)
+	if err != nil {
+		t.Fatalf("read corpus %s: %v", corpusRoot, err)
+	}
+	ran := 0
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		ran++
+		name := entry.Name()
+		t.Run(name, func(t *testing.T) {
+			dir := filepath.Join(corpusRoot, name)
+			read := func(file string) []byte {
+				t.Helper()
+				data, err := os.ReadFile(filepath.Join(dir, file))
+				if err != nil {
+					t.Fatalf("read %s: %v", file, err)
+				}
+				return data
+			}
+			var meta corpusCase
+			if err := json.Unmarshal(read("case.json"), &meta); err != nil {
+				t.Fatalf("decode case.json: %v", err)
+			}
+			if meta.Input == "" {
+				t.Fatal("case.json must name an input file")
+			}
+			wantStatus, err := strconv.Atoi(strings.TrimSpace(string(read("status.expected"))))
+			if err != nil {
+				t.Fatalf("parse status.expected: %v", err)
+			}
+			args := []string{"query"}
+			if meta.Mode != "" {
+				args = append(args, "--mode", meta.Mode)
+			}
+			args = append(args, meta.ExtraArgs...)
+			args = append(args, string(read("query")))
+			if !meta.Stdin {
+				args = append(args, filepath.Join(dir, meta.Input))
+			}
+			var stdout, stderr bytes.Buffer
+			status := run(args, bytes.NewReader(read(meta.Input)), &stdout, &stderr)
+			wantStdout := string(read("stdout.expected"))
+			wantStderr := string(read("stderr.expected"))
+			if status != wantStatus || stdout.String() != wantStdout || stderr.String() != wantStderr {
+				t.Fatalf("args %q: got status=%d stdout=%q stderr=%q; want status=%d stdout=%q stderr=%q",
+					args, status, stdout.String(), stderr.String(), wantStatus, wantStdout, wantStderr)
+			}
+		})
+	}
+	if ran == 0 {
+		t.Fatalf("no corpus cases found under %s", corpusRoot)
 	}
 }

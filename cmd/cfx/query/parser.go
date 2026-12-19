@@ -389,11 +389,17 @@ func (p *parser) fail(t token, msg string) error {
 	return &Error{Kind: "parse", Message: msg, Span: p.span(t.start, t.end)}
 }
 func (p *parser) make(n node) (*node, error) {
-	p.nodes++
-	if int64(p.nodes) > p.limits.ASTNodes {
-		return nil, &Error{Kind: "parse", Message: "AST node limit exceeded", Span: n.span}
+	if err := p.accountNode(n.span); err != nil {
+		return nil, err
 	}
 	return &n, nil
+}
+func (p *parser) accountNode(span Span) error {
+	p.nodes++
+	if int64(p.nodes) > p.limits.ASTNodes {
+		return &Error{Kind: "parse", Message: "AST node limit exceeded", Span: span}
+	}
+	return nil
 }
 func (p *parser) parseComma() (*node, error) {
 	first, e := p.parsePipe()
@@ -425,6 +431,7 @@ func (p *parser) parsePipe() (*node, error) {
 	if e != nil {
 		return nil, e
 	}
+	var chain *node
 	for {
 		if _, ok := p.accept("|"); !ok {
 			break
@@ -433,10 +440,19 @@ func (p *parser) parsePipe() (*node, error) {
 		if e != nil {
 			return nil, e
 		}
-		n, e = p.make(node{kind: nPipe, span: Span{n.span.Start, r.span.End, n.span.Line, n.span.Column}, children: []*node{n, r}})
-		if e != nil {
+		span := Span{n.span.Start, r.span.End, n.span.Line, n.span.Column}
+		if e := p.accountNode(span); e != nil {
 			return nil, e
 		}
+		if chain == nil {
+			chain = &node{kind: nPipe, children: []*node{n}}
+		}
+		chain.span = Span{chain.children[0].span.Start, r.span.End, chain.children[0].span.Line, chain.children[0].span.Column}
+		chain.children = append(chain.children, r)
+		n = chain
+	}
+	if chain != nil {
+		return chain, nil
 	}
 	return n, nil
 }
@@ -525,6 +541,7 @@ func (p *parser) parseAdd() (*node, error) {
 	if e != nil {
 		return nil, e
 	}
+	var chain *node
 	for {
 		if _, ok := p.accept("+"); !ok {
 			break
@@ -533,10 +550,19 @@ func (p *parser) parseAdd() (*node, error) {
 		if e != nil {
 			return nil, e
 		}
-		n, e = p.make(node{kind: nAdd, span: Span{n.span.Start, r.span.End, n.span.Line, n.span.Column}, children: []*node{n, r}})
-		if e != nil {
+		span := Span{n.span.Start, r.span.End, n.span.Line, n.span.Column}
+		if e := p.accountNode(span); e != nil {
 			return nil, e
 		}
+		if chain == nil {
+			chain = &node{kind: nAdd, children: []*node{n}}
+		}
+		chain.span = Span{chain.children[0].span.Start, r.span.End, chain.children[0].span.Line, chain.children[0].span.Column}
+		chain.children = append(chain.children, r)
+		n = chain
+	}
+	if chain != nil {
+		return chain, nil
 	}
 	return n, nil
 }

@@ -1,0 +1,6 @@
+{
+  "mode": "cfx",
+  "stdin": true,
+  "input": "input.cfx",
+  "extra_args": ["--null-input"]
+}

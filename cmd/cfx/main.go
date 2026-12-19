@@ -172,40 +172,10 @@ func runQuery(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	var assertions map[string]string
 	if opts.nullInput {
 		input = query.Null()
-	} else if config.IsStdinPath(opts.path) {
-		data, readErr := readBounded(stdin, opts.limits.InputBytes)
-		if readErr != nil {
-			fmt.Fprintf(stderr, "cfx: input error: %v\n", readErr)
-			return 1
-		}
-		doc, parseErr := config.ParseBytes(data, effectiveMode, configLimits(opts.limits))
-		if parseErr != nil {
-			fmt.Fprintln(stderr, parseErr)
-			return 1
-		}
-		input = doc.QueryRoot()
-		if program.IsIdentity() && format == config.OutputCfx {
-			assertions = doc.Assertions
-		}
 	} else {
-		file, openErr := os.Open(opts.path)
-		if openErr != nil {
-			fmt.Fprintf(stderr, "cfx: input error: %v\n", openErr)
-			return 1
-		}
-		data, readErr := readBounded(file, opts.limits.InputBytes)
-		closeErr := file.Close()
-		if readErr != nil {
-			fmt.Fprintf(stderr, "cfx: input error: %v\n", readErr)
-			return 1
-		}
-		if closeErr != nil {
-			fmt.Fprintf(stderr, "cfx: input error: %v\n", closeErr)
-			return 1
-		}
-		doc, parseErr := config.ParseBytes(data, effectiveMode, configLimits(opts.limits))
-		if parseErr != nil {
-			fmt.Fprintln(stderr, parseErr)
+		doc, loadErr := loadInputDocument(opts.path, stdin, effectiveMode, opts.limits)
+		if loadErr != nil {
+			fmt.Fprintln(stderr, loadErr)
 			return 1
 		}
 		input = doc.QueryRoot()
@@ -381,6 +351,35 @@ func loadQuery(opts options) (string, error) {
 
 var errInputLimit = errors.New("input byte limit exceeded")
 
+// loadInputDocument reads one document from stdin or a file and parses it in
+// mode. Reads stay bounded by limits.InputBytes for both sources, a file close
+// error is reported only when the read succeeded, and the parse error keeps its
+// own diagnostic without the input-error prefix.
+func loadInputDocument(path string, stdin io.Reader, mode config.Mode, limits query.Limits) (*config.Document, error) {
+	var data []byte
+	var err error
+	if config.IsStdinPath(path) {
+		data, err = readBounded(stdin, limits.InputBytes)
+	} else {
+		var file *os.File
+		file, err = os.Open(path)
+		if err == nil {
+			data, err = readBounded(file, limits.InputBytes)
+			closeErr := file.Close()
+			if err == nil {
+				err = closeErr
+			}
+		}
+	}
+	if err != nil {
+		return nil, fmt.Errorf("cfx: input error: %w", err)
+	}
+	return config.ParseBytes(data, mode, configLimits(limits))
+}
+
+// readBounded reads at most limit bytes and fails when the source has more. It
+// requests limit+1 bytes so an oversized source is detected without trusting
+// any size hint the reader may report.
 func readBounded(r io.Reader, limit int64) ([]byte, error) {
 	data, err := io.ReadAll(io.LimitReader(r, limit+1))
 	if err != nil {

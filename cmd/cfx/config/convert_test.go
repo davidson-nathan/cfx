@@ -1,7 +1,9 @@
 package config
 
 import (
+	"fmt"
 	"math"
+	"sort"
 	"strings"
 	"testing"
 
@@ -202,4 +204,199 @@ func TestExportRoundTripObject(t *testing.T) {
 	if err == nil {
 		t.Fatal("scalar export must fail")
 	}
+}
+
+func TestAdaptDeepAndWide(t *testing.T) {
+	t.Run("deepParseLimit", func(t *testing.T) {
+		const depth = 8
+		atLimit := "v = " + strings.Repeat("[", depth) + `"x"` + strings.Repeat("]", depth) + "\n"
+		if _, err := ParseString(atLimit, ModeCfx, Limits{MaxNestingDepth: depth}); err != nil {
+			t.Fatalf("depth %d at limit: %v", depth, err)
+		}
+		pastLimit := "v = " + strings.Repeat("[", depth+1) + `"x"` + strings.Repeat("]", depth+1) + "\n"
+		if _, err := ParseString(pastLimit, ModeCfx, Limits{MaxNestingDepth: depth}); err == nil {
+			t.Fatalf("depth %d must exceed limit %d", depth+1, depth)
+		}
+	})
+
+	t.Run("adaptSectionDepth", func(t *testing.T) {
+		oneLevel := &cfx.Config{Root: cfx.Table{
+			"section": cfx.TableValue{T: cfx.Table{"key": cfx.String{S: "value"}}},
+		}}
+		for _, mode := range []Mode{ModeConf, ModeIni} {
+			if _, err := Adapt(oneLevel, mode); err != nil {
+				t.Fatalf("%s must accept one section level: %v", mode, err)
+			}
+		}
+		twoLevels := &cfx.Config{Root: cfx.Table{
+			"section": cfx.TableValue{T: cfx.Table{
+				"nested": cfx.TableValue{T: cfx.Table{"key": cfx.String{S: "value"}}},
+			}},
+		}}
+		for _, mode := range []Mode{ModeConf, ModeIni} {
+			if _, err := Adapt(twoLevels, mode); err == nil {
+				t.Fatalf("%s must reject nested sections", mode)
+			}
+		}
+		if _, err := Adapt(twoLevels, ModeCfx); err != nil {
+			t.Fatalf("CFX must accept nested tables: %v", err)
+		}
+	})
+
+	t.Run("wideDeterministicKeys", func(t *testing.T) {
+		const width = 512
+		table := make(cfx.Table, width)
+		for i := 0; i < width; i++ {
+			table[fmt.Sprintf("key%04d", i)] = cfx.String{S: fmt.Sprintf("value%04d", i)}
+		}
+		adapted, err := Adapt(&cfx.Config{Root: table}, ModeCfx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys := query.Keys(adapted.Root)
+		if len(keys) != width {
+			t.Fatalf("keys = %d, want %d", len(keys), width)
+		}
+		if !sort.StringsAreSorted(keys) {
+			t.Fatalf("keys are not sorted: %v", keys[:4])
+		}
+		for i := 0; i < 100; i++ {
+			if got := query.Keys(adapted.Root); !equalStringSlices(got, keys) {
+				t.Fatalf("key order changed on call %d", i)
+			}
+		}
+		reversed := make(map[string]query.Value, width)
+		for i := width - 1; i >= 0; i-- {
+			key := fmt.Sprintf("key%04d", i)
+			reversed[key] = adapted.Root.Object[key]
+		}
+		if !query.Equal(adapted.Root, query.Object(reversed)) {
+			t.Fatal("equality must ignore map insertion order")
+		}
+		encoded, err := EncodeDocument(adapted, OutputCfx, Limits{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < 20; i++ {
+			again, err := EncodeDocument(adapted, OutputCfx, Limits{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(again) != string(encoded) {
+				t.Fatalf("canonical encoding changed on run %d", i)
+			}
+		}
+	})
+
+	t.Run("unicodeKeysAndValues", func(t *testing.T) {
+		doc := &cfx.Config{Root: cfx.Table{
+			"alpha": cfx.String{S: "plain"},
+			"é":     cfx.String{S: "e\u0301"},
+			"ключ":  cfx.String{S: "значение"},
+			"emoji": cfx.String{S: "\U0001F600"},
+		}}
+		adapted, err := Adapt(doc, ModeCfx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []string{"alpha", "emoji", "é", "ключ"}
+		sort.Strings(want)
+		if got := query.Keys(adapted.Root); !equalStringSlices(got, want) {
+			t.Fatalf("keys = %v, want %v", got, want)
+		}
+		encoded, err := EncodeDocument(adapted, OutputCfx, Limits{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		roundTrip, err := ParseBytes(encoded, ModeCfx, Limits{})
+		if err != nil {
+			t.Fatalf("unicode output did not parse: %v; output=%q", err, encoded)
+		}
+		if !query.Equal(adapted.Root, roundTrip.Root) {
+			t.Fatalf("unicode value changed: before=%#v after=%#v", adapted.Root, roundTrip.Root)
+		}
+	})
+
+	t.Run("numericBoundaries", func(t *testing.T) {
+		inexact := 0.1 + 0.2
+		negativeZero := math.Copysign(0, -1)
+		doc := &cfx.Config{Root: cfx.Table{
+			"max":     cfx.Int{I: math.MaxInt64},
+			"min":     cfx.Int{I: math.MinInt64},
+			"inexact": cfx.Float{F: inexact},
+			"negzero": cfx.Float{F: negativeZero},
+		}}
+		adapted, err := Adapt(doc, ModeCfx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := adapted.Root.Object["max"]; !n.Number.Integer || n.Number.Int != math.MaxInt64 {
+			t.Fatalf("max = %#v", n)
+		}
+		if n := adapted.Root.Object["min"]; !n.Number.Integer || n.Number.Int != math.MinInt64 {
+			t.Fatalf("min = %#v", n)
+		}
+		encoded, err := EncodeDocument(adapted, OutputCfx, Limits{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		roundTrip, err := ParseBytes(encoded, ModeCfx, Limits{})
+		if err != nil {
+			t.Fatalf("numeric output did not parse: %v; output=%q", err, encoded)
+		}
+		root := roundTrip.Root.Object
+		if n := root["max"]; !n.Number.Integer || n.Number.Int != math.MaxInt64 {
+			t.Fatalf("round-trip max = %#v", n)
+		}
+		if n := root["min"]; !n.Number.Integer || n.Number.Int != math.MinInt64 {
+			t.Fatalf("round-trip min = %#v", n)
+		}
+		if n := root["inexact"]; n.Number.Integer || n.Number.Float != inexact {
+			t.Fatalf("round-trip inexact = %#v, want %v", n, inexact)
+		}
+		if n := root["negzero"]; n.Number.Integer || !math.Signbit(n.Number.Float) {
+			t.Fatalf("round-trip negzero lost its sign: %#v", n)
+		}
+	})
+
+	t.Run("resourceLimitEdges", func(t *testing.T) {
+		src := []byte("a = 1\nb = 2\n")
+		exactInput := int64(len(src))
+		if _, err := ParseBytes(src, ModeCfx, Limits{MaxInputBytes: exactInput}); err != nil {
+			t.Fatalf("input at limit: %v", err)
+		}
+		if _, err := ParseBytes(src, ModeCfx, Limits{MaxInputBytes: exactInput - 1}); err == nil {
+			t.Fatal("input one byte over limit must fail")
+		}
+
+		stringSrc := []byte("a = \"abcd\"\n")
+		if _, err := ParseBytes(stringSrc, ModeCfx, Limits{MaxStringBytes: 4}); err != nil {
+			t.Fatalf("string at limit: %v", err)
+		}
+		if _, err := ParseBytes(stringSrc, ModeCfx, Limits{MaxStringBytes: 3}); err == nil {
+			t.Fatal("string one byte over limit must fail")
+		}
+
+		if _, err := ParseBytes(src, ModeConf, Limits{MaxTotalValues: 2, MaxTableEntries: 2}); err != nil {
+			t.Fatalf("total values at limit: %v", err)
+		}
+		if _, err := ParseBytes(src, ModeConf, Limits{MaxTotalValues: 1, MaxTableEntries: 2}); err == nil {
+			t.Fatal("total values one over limit must fail")
+		}
+		if _, err := ParseBytes(src, ModeConf, Limits{MaxTotalValues: 2, MaxTableEntries: 1}); err == nil {
+			t.Fatal("table entries one over limit must fail")
+		}
+	})
+}
+
+func equalStringSlices(left, right []string) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for i := range left {
+		if left[i] != right[i] {
+			return false
+		}
+	}
+	return true
 }

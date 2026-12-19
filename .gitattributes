@@ -4,3 +4,6 @@ tests/fixtures/spec/** -text
 
 # Formatter fixtures also preserve exact source and output bytes.
 tests/fixtures/format/** -text
+
+# CLI regression fixtures include byte-exact expected output.
+cmd/cfx/tests/fixtures/regression/** -text

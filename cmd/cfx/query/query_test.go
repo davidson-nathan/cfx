@@ -36,6 +36,7 @@ func TestGeneratorAndPathEvaluation(t *testing.T) {
 		{"nested and quoted key", `.items[1].n, .["display name"]`, []Value{Integer(1), String("value")}},
 		{"array iteration", `.items[].n`, []Value{Integer(3), Integer(1), Integer(2)}},
 		{"pipe", `.items[] | .n`, []Value{Integer(3), Integer(1), Integer(2)}},
+		{"pipe chain", `.items[] | .n | .`, []Value{Integer(3), Integer(1), Integer(2)}},
 		{"constructor", `{name, answer: 40 + 2}`, []Value{Object(map[string]Value{"name": String("Ada"), "answer": Integer(42)})}},
 		{"array generator", `[(.name, .enabled)]`, []Value{Array(String("Ada"), Boolean(true))}},
 		{"missing key", `.missing`, []Value{Null()}},
@@ -87,6 +88,89 @@ func TestCheckNestedPaths(t *testing.T) {
 		if !ok || qe.Kind != "evaluation" || !strings.Contains(qe.Message, "nested path lookup is not allowed") {
 			t.Fatalf("CheckNestedPaths(%q) = %v", src, err)
 		}
+	}
+}
+
+func TestLongPipeAndAddChains(t *testing.T) {
+	const operators = 10000
+	for _, tc := range []struct {
+		name  string
+		query string
+		count int
+	}{
+		{"pipe", strings.Repeat("empty | ", operators) + "empty", 0},
+		{"addition", strings.Repeat("1 + ", operators) + "1", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			program, err := Parse(tc.query, Limits{CallDepth: 8, ASTNodes: 2*operators + 1})
+			if err != nil {
+				t.Fatalf("Parse: %v", err)
+			}
+			wantKind := nPipe
+			if tc.name == "addition" {
+				wantKind = nAdd
+			}
+			if program.root.kind != wantKind || len(program.root.children) != operators+1 {
+				t.Fatalf("chain AST has kind %d and %d operands, want kind %d and %d operands",
+					program.root.kind, len(program.root.children), wantKind, operators+1)
+			}
+			got, err := program.Evaluate(Null())
+			if err != nil {
+				t.Fatalf("Evaluate: %v", err)
+			}
+			if len(got) != tc.count {
+				t.Fatalf("got %d results, want %d", len(got), tc.count)
+			}
+			if tc.name == "addition" && !Equal(got[0], Integer(operators+1)) {
+				t.Fatalf("addition result = %#v, want %d", got[0], operators+1)
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		query string
+		nodes int64
+		want  bool
+	}{
+		{strings.Repeat("empty | ", operators) + "empty", 2*operators + 1, true},
+		{strings.Repeat("empty | ", operators) + "empty", 2 * operators, false},
+		{strings.Repeat("1 + ", operators) + "1", 2*operators + 1, true},
+		{strings.Repeat("1 + ", operators) + "1", 2 * operators, false},
+	} {
+		_, err := Parse(tc.query, Limits{ASTNodes: tc.nodes})
+		if tc.want && err != nil {
+			t.Errorf("Parse at ASTNodes %d: %v", tc.nodes, err)
+		} else if !tc.want && (err == nil || !strings.Contains(err.Error(), "AST node limit exceeded")) {
+			t.Errorf("Parse at ASTNodes %d = %v, want AST node limit exceeded", tc.nodes, err)
+		}
+	}
+
+	if _, err := Parse(strings.Repeat("1 as $x | ", 1000)+"1", Limits{CallDepth: 32}); err == nil ||
+		!strings.Contains(err.Error(), "call depth limit exceeded") {
+		t.Fatalf("nested binding error = %v", err)
+	}
+	conditional := strings.Repeat("if true then ", 9) + "1" + strings.Repeat(" else 0 end", 9)
+	if _, err := Evaluate(conditional, Null(), Limits{CallDepth: 8}); err == nil ||
+		!strings.Contains(err.Error(), "call depth limit exceeded") {
+		t.Fatalf("nested conditional error = %v", err)
+	}
+
+	pathChain := strings.Repeat(".a | ", operators) + ".a"
+	program, err := Parse(pathChain, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := program.CheckNestedPaths(false); err != nil {
+		t.Fatalf("single-step path chain rejected: %v", err)
+	}
+	program, err = Parse(".a.b", Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = program.CheckNestedPaths(false)
+	qe, ok := err.(*Error)
+	if !ok || qe.Span.Start != 0 || qe.Span.End != 4 {
+		t.Fatalf("nested path error = %#v, want span [0,4)", err)
 	}
 }
 
@@ -142,6 +226,106 @@ func TestOperatorsAndBuiltins(t *testing.T) {
 	got, err = Evaluate(`sort_by(.n)`, input.Object["items"], Limits{})
 	if err != nil || len(got) != 1 || Compare(got[0].Array[0], Object(map[string]Value{"n": Integer(1)})) != 0 {
 		t.Fatalf("sort_by result = %#v, %v", got, err)
+	}
+}
+
+func TestAddChainEvaluationOrder(t *testing.T) {
+	for _, tc := range []struct {
+		query string
+		want  Value
+	}{
+		{`"a" + "b" + "c"`, String("abc")},
+		{`[1] + [2] + [3]`, Array(Integer(1), Integer(2), Integer(3))},
+		{`{"x":1} + {"x":2} + {"x":3}`, Object(map[string]Value{"x": Integer(3)})},
+	} {
+		got := run(t, tc.query, Null())
+		if len(got) != 1 || !Equal(got[0], tc.want) {
+			t.Errorf("%s = %#v, want %#v", tc.query, got, tc.want)
+		}
+	}
+
+	query := `9223372036854775807 + 1 + "x"`
+	_, err := Evaluate(query, Null(), Limits{})
+	qerr, ok := err.(*Error)
+	if !ok {
+		t.Fatalf("overflow-order error = %T %v, want *Error", err, err)
+	}
+	if qerr.Message != "integer addition overflow" ||
+		qerr.Span.Start != 0 ||
+		qerr.Span.End != len(`9223372036854775807 + 1`) {
+		t.Fatalf("overflow-order error = %#v, want inner addition overflow span", qerr)
+	}
+
+	query = `0 + 9223372036854775807 + 1`
+	_, err = Evaluate(query, Null(), Limits{})
+	qerr, ok = err.(*Error)
+	if !ok || qerr.Message != "integer addition overflow" ||
+		qerr.Span.Start != 0 || qerr.Span.End != len(query) {
+		t.Fatalf("second-operator overflow = %#v, want full left-associated prefix span", err)
+	}
+}
+
+func TestResultCapacityPreservesLimits(t *testing.T) {
+	items := make([]Value, 4096)
+	for i := range items {
+		items[i] = Integer(int64(i))
+	}
+	input := Object(map[string]Value{"items": Array(items...)})
+
+	for _, tc := range []struct {
+		name   string
+		limits Limits
+		want   string
+	}{
+		{"results", Limits{Results: 1}, "generated result limit exceeded"},
+		{"visited elements", Limits{VisitedElements: 1}, "visited element limit exceeded"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			limits := tc.limits.normalized()
+			capacity, reserve := wildcardResultCapacity(
+				[]Value{input.Object["items"]},
+				limits.Results,
+				limits.VisitedElements,
+			)
+			if reserve || capacity != 0 {
+				t.Fatalf("wildcard capacity = %d, reserve = %t, want no reservation", capacity, reserve)
+			}
+			got, err := Evaluate(".items[]", input, tc.limits)
+			qerr, ok := err.(*Error)
+			if !ok || qerr.Message != tc.want {
+				t.Fatalf("Evaluate error = %T %v, want %q", err, err, tc.want)
+			}
+			if got != nil {
+				t.Fatalf("Evaluate output = %#v, want nil", got)
+			}
+		})
+	}
+}
+
+func TestWildcardResultCapacityBoundaries(t *testing.T) {
+	values := []Value{Array(Integer(1), Integer(2)), Array(), Array(Integer(3))}
+	for _, tc := range []struct {
+		name             string
+		results, visited int64
+		wantReserve      bool
+		wantCapacity     int
+	}{
+		{"exact limits", 3, 3, true, 3},
+		{"results one short", 2, 3, false, 0},
+		{"visits one short", 3, 2, false, 0},
+		{"empty arrays", 0, 0, true, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inputs := values
+			if tc.name == "empty arrays" {
+				inputs = []Value{Array(), Array()}
+			}
+			capacity, reserve := wildcardResultCapacity(inputs, tc.results, tc.visited)
+			if reserve != tc.wantReserve || capacity != tc.wantCapacity {
+				t.Fatalf("wildcard capacity = %d, reserve = %t, want %d, %t",
+					capacity, reserve, tc.wantCapacity, tc.wantReserve)
+			}
+		})
 	}
 }
 
@@ -260,6 +444,21 @@ func TestQueryNewSyntax(t *testing.T) {
 	}
 	if program.root.kind != nFallback || len(program.root.children) != 3 {
 		t.Fatalf("fallback AST = %#v", program.root)
+	}
+}
+
+func TestAdditionEvaluatesRightOperandBeforeCardinalityError(t *testing.T) {
+	input := Object(map[string]Value{"items": Array(Integer(1), Integer(2))})
+	_, err := Evaluate(`.items[] + startswith("x")`, input, Limits{})
+	qe, ok := err.(*Error)
+	if !ok {
+		t.Fatalf("error = %T %v", err, err)
+	}
+	if qe.Kind != "evaluation" || qe.Message != "startswith requires a string input" {
+		t.Fatalf("error = %#v, want startswith input type error", qe)
+	}
+	if qe.Span.Start != 11 {
+		t.Fatalf("error span starts at %d, want right operand at byte 11", qe.Span.Start)
 	}
 }
 
@@ -500,6 +699,69 @@ func TestStableValueOrderingAndStringOperations(t *testing.T) {
 	got = run(t, `reverse`, String("aé"))
 	if got[0].String != "éa" {
 		t.Fatalf("unicode reverse = %#v", got)
+	}
+	invalidUTF8 := String(string([]byte{0xff, 'a', 0xc3}))
+	got = run(t, `length`, invalidUTF8)
+	if got[0].Number.Int != 3 {
+		t.Fatalf("invalid UTF-8 length = %#v, want 3 replacement runes", got)
+	}
+	got = run(t, `reverse`, invalidUTF8)
+	if got[0].String != string([]rune(invalidUTF8.String)[2:])+"a"+string([]rune(invalidUTF8.String)[:1]) {
+		t.Fatalf("invalid UTF-8 reverse = %q", got[0].String)
+	}
+}
+
+func TestOptimizationRegressionCorpus(t *testing.T) {
+	input := Object(map[string]Value{
+		"deep": Object(map[string]Value{"branch": Object(map[string]Value{"leaf": String("é🙂")})}),
+		"rows": Array(
+			Object(map[string]Value{"key": String("b"), "value": Integer(math.MaxInt64)}),
+			Object(map[string]Value{"key": String("a"), "value": Integer(math.MinInt64)}),
+			Object(map[string]Value{"key": String("a"), "value": Float(0.1)}),
+		),
+	})
+	cases := []struct {
+		query string
+		want  []Value
+	}{
+		{`.deep.branch.leaf | length`, []Value{Integer(2)}},
+		{`.rows | sort_by(.key) | map(.key)`, []Value{Array(String("a"), String("a"), String("b"))}},
+		{`9007199254740993 > 9007199254740992.0`, []Value{Boolean(true)}},
+		{`9223372036854775807 > -9223372036854775808`, []Value{Boolean(true)}},
+		{`-0.0 == 0.0`, []Value{Boolean(true)}},
+	}
+	for _, tc := range cases {
+		got, err := Evaluate(tc.query, input, Limits{})
+		if err != nil || len(got) != len(tc.want) {
+			t.Errorf("%s = %#v, %v, want %#v", tc.query, got, err, tc.want)
+			continue
+		}
+		for i := range got {
+			if !Equal(got[i], tc.want[i]) {
+				t.Errorf("%s result %d = %#v, want %#v", tc.query, i, got[i], tc.want[i])
+			}
+		}
+	}
+	left := Object(map[string]Value{"b": Integer(2), "a": Integer(1)})
+	right := Object(map[string]Value{"a": Integer(1), "b": Integer(2)})
+	if Compare(left, right) != 0 || Compare(left, Object(map[string]Value{"a": Integer(1), "b": Integer(3)})) >= 0 {
+		t.Fatal("object comparison did not preserve sorted-key ordering")
+	}
+	if _, err := Evaluate(`.items[]`, Object(map[string]Value{"items": Array(Integer(1), Integer(2))}), Limits{Results: 3}); err != nil {
+		t.Fatalf("result limit boundary: %v", err)
+	}
+	if got, err := Evaluate(`.items[]`, Object(map[string]Value{"items": Array(Integer(1), Integer(2))}), Limits{Results: 2}); err == nil || got != nil ||
+		!strings.Contains(err.Error(), "generated result limit exceeded") {
+		t.Fatalf("result limit + 1 = %#v, %v", got, err)
+	} else if qe, ok := err.(*Error); !ok || qe.Span.Start != 0 || qe.Span.End != len(".items[]") {
+		t.Fatalf("result limit error span = %#v, want path span [0,%d)", err, len(".items[]"))
+	}
+	if _, err := Evaluate(`.items[]`, Object(map[string]Value{"items": Array(Integer(1), Integer(2))}), Limits{VisitedElements: 2}); err != nil {
+		t.Fatalf("visited element limit boundary: %v", err)
+	}
+	if _, err := Evaluate(`.items[]`, Object(map[string]Value{"items": Array(Integer(1), Integer(2))}), Limits{VisitedElements: 1}); err == nil ||
+		!strings.Contains(err.Error(), "visited element limit exceeded") {
+		t.Fatalf("visited element limit + 1 = %v", err)
 	}
 }
 

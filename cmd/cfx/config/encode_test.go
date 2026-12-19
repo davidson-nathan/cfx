@@ -212,3 +212,23 @@ func TestCanonicalOutputSemanticallyRoundTripsEveryMode(t *testing.T) {
 		})
 	}
 }
+
+func TestEncodeCanonicalOutputLimitBoundary(t *testing.T) {
+	v := query.Object(map[string]query.Value{
+		"host": query.String("localhost"),
+		"server": query.Object(map[string]query.Value{
+			"name": query.String("app"),
+		}),
+	})
+	data, err := EncodeCanonical(v, OutputCfx, nil, Limits{}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exactOutput := int64(len(data))
+	if _, err := EncodeCanonical(v, OutputCfx, nil, Limits{MaxOutputBytes: exactOutput}, 0); err != nil {
+		t.Fatalf("output at limit: %v", err)
+	}
+	if _, err := EncodeCanonical(v, OutputCfx, nil, Limits{MaxOutputBytes: exactOutput - 1}, 0); err == nil {
+		t.Fatal("output one byte over limit must fail")
+	}
+}

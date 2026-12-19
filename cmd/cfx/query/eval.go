@@ -76,24 +76,26 @@ func (p *Program) CheckNestedPaths(allowed bool) error {
 }
 
 func rejectNestedPaths(n *node) error {
-	if n == nil {
-		return nil
-	}
-	if n.kind == nPath && len(n.steps) > 1 {
-		return &Error{
-			Kind:    "evaluation",
-			Message: "nested path lookup is not allowed",
-			Span:    n.span,
+	stack := []*node{n}
+	for len(stack) > 0 {
+		last := len(stack) - 1
+		current := stack[last]
+		stack = stack[:last]
+		if current == nil {
+			continue
 		}
-	}
-	for _, child := range n.children {
-		if err := rejectNestedPaths(child); err != nil {
-			return err
+		if current.kind == nPath && len(current.steps) > 1 {
+			return &Error{
+				Kind:    "evaluation",
+				Message: "nested path lookup is not allowed",
+				Span:    current.span,
+			}
 		}
-	}
-	for _, m := range n.members {
-		if err := rejectNestedPaths(m.expr); err != nil {
-			return err
+		for i := len(current.members) - 1; i >= 0; i-- {
+			stack = append(stack, current.members[i].expr)
+		}
+		for i := len(current.children) - 1; i >= 0; i-- {
+			stack = append(stack, current.children[i])
 		}
 	}
 	return nil
@@ -310,19 +312,7 @@ func (e *evaluator) eval(n *node, input Value) ([]Value, error) {
 		}
 		return out, nil
 	case nPipe:
-		left, err := e.eval(n.children[0], input)
-		if err != nil {
-			return nil, err
-		}
-		var out []Value
-		for _, v := range left {
-			vs, err := e.eval(n.children[1], v)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, vs...)
-		}
-		return out, nil
+		return e.evalPipe(n, input)
 	case nPath:
 		return e.path(n, input)
 	case nArray:
@@ -357,6 +347,9 @@ func (e *evaluator) eval(n *node, input Value) ([]Value, error) {
 		}
 		return []Value{v}, nil
 	case nAdd, nCompare:
+		if n.kind == nAdd {
+			return e.evalAddChain(n, input)
+		}
 		a, err := e.eval(n.children[0], input)
 		if err != nil {
 			return nil, err
@@ -405,6 +398,65 @@ func (e *evaluator) eval(n *node, input Value) ([]Value, error) {
 	return nil, e.failure(n, "evaluation", "unsupported expression")
 }
 
+func (e *evaluator) evalPipe(n *node, input Value) ([]Value, error) {
+	if len(n.children) < 2 {
+		return nil, e.failure(n, "evaluation", "invalid pipe expression")
+	}
+	left, err := e.eval(n.children[0], input)
+	if err != nil {
+		return nil, err
+	}
+	for _, stage := range n.children[1:] {
+		var out []Value
+		for _, value := range left {
+			next, err := e.eval(stage, value)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, next...)
+		}
+		left = out
+	}
+	return left, nil
+}
+
+func (e *evaluator) evalAddChain(n *node, input Value) ([]Value, error) {
+	if len(n.children) < 2 {
+		return nil, e.failure(n, "evaluation", "invalid addition expression")
+	}
+	values, err := e.eval(n.children[0], input)
+	if err != nil {
+		return nil, err
+	}
+	left := values
+	operator := node{kind: nAdd}
+	for _, operand := range n.children[1:] {
+		operator.span = Span{
+			Start:  n.children[0].span.Start,
+			End:    operand.span.End,
+			Line:   n.children[0].span.Line,
+			Column: n.children[0].span.Column,
+		}
+		right, err := e.eval(operand, input)
+		if err != nil {
+			return nil, err
+		}
+		if len(left) != 1 || len(right) != 1 {
+			return nil, e.failure(&operator, "evaluation", "operator operands must each produce exactly one value")
+		}
+		result, err := e.add(&operator, left[0], right[0])
+		if err != nil {
+			return nil, err
+		}
+		if err := e.tickResult(&operator, result); err != nil {
+			return nil, err
+		}
+		left[0] = result
+		left = left[:1]
+	}
+	return left, nil
+}
+
 func (e *evaluator) enter(n *node) error {
 	e.depth++
 	if int64(e.depth) > e.limits.CallDepth {
@@ -426,6 +478,16 @@ func (e *evaluator) path(n *node, input Value) ([]Value, error) {
 			return nil, e.failure(n, "evaluation", "path step limit exceeded")
 		}
 		next := []Value{}
+		if step.kind == '*' {
+			capacity, reserve := wildcardResultCapacity(
+				values,
+				e.limits.Results-e.results,
+				e.limits.VisitedElements-e.visited,
+			)
+			if reserve {
+				next = make([]Value, 0, capacity)
+			}
+		}
 		for _, v := range values {
 			switch step.kind {
 			case 'k':
@@ -475,6 +537,26 @@ func (e *evaluator) path(n *node, input Value) ([]Value, error) {
 		values = next
 	}
 	return values, nil
+}
+
+func wildcardResultCapacity(values []Value, remainingResults, remainingVisited int64) (int, bool) {
+	capacity := 0
+	var resultBound int64
+	for _, value := range values {
+		if value.Kind != ArrayKind || len(value.Array) > int(^uint(0)>>1)-capacity {
+			return 0, false
+		}
+		if int64(len(value.Array)) > math.MaxInt64-resultBound {
+			return 0, false
+		}
+		capacity += len(value.Array)
+		resultBound += int64(len(value.Array))
+	}
+	if remainingResults < 0 || remainingVisited < 0 ||
+		resultBound > remainingResults || resultBound > remainingVisited {
+		return 0, false
+	}
+	return capacity, true
 }
 
 func (e *evaluator) add(n *node, a, b Value) (Value, error) {
@@ -625,7 +707,7 @@ func (e *evaluator) builtin(n *node, in Value) ([]Value, error) {
 		var l int
 		switch in.Kind {
 		case StringKind:
-			l = len([]rune(in.String))
+			l = utf8.RuneCountInString(in.String)
 		case ArrayKind:
 			l = len(in.Array)
 		case ObjectKind:
@@ -705,7 +787,8 @@ func (e *evaluator) builtin(n *node, in Value) ([]Value, error) {
 			}
 			out = []Value{{Kind: ArrayKind, Array: xs}}
 		} else {
-			if err := e.visit(n, len([]rune(in.String))); err != nil {
+			count := utf8.RuneCountInString(in.String)
+			if err := e.visit(n, count); err != nil {
 				return nil, err
 			}
 			r := []rune(in.String)

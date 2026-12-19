@@ -449,6 +449,38 @@ go test ./cmd/cfx/...
 `cfx` builds with the copy of the CFX Go library in `go/`. Release builds use
 the same tag for the Go library and the C and C++ libraries.
 
+### Benchmarks and profiles
+
+Run the query benchmarks with five samples:
+
+```sh
+go test ./cmd/cfx/query -run '^$' -bench '^(BenchmarkParseLongPipe|BenchmarkParseLongAdd|BenchmarkEvalLongPipe|BenchmarkEvalLongAdd|BenchmarkEvalNestedPaths|BenchmarkEvalIteration|BenchmarkEvalMapSelect|BenchmarkEvalSortObject|BenchmarkCompareNumbers|BenchmarkStringOperations)$' -benchmem -count 5
+```
+
+`-run '^$'` skips the unit tests, `-benchmem` reports memory and allocations per
+operation, and `-count 5` takes five samples. Compare medians across runs made
+on the same machine, Go version, and build settings.
+
+Capture CPU and allocation profiles for both benchmark suites:
+
+```sh
+mkdir -p /tmp/opencode
+go test ./cmd/cfx/query -run '^$' -bench '^Benchmark' -benchmem -cpuprofile /tmp/opencode/query.cpu -memprofile /tmp/opencode/query.mem -count 1
+go test ./cmd/cfx/config -run '^$' -bench '^Benchmark' -benchmem -cpuprofile /tmp/opencode/config.cpu -memprofile /tmp/opencode/config.mem -count 1
+```
+
+Profiles are written under `/tmp/opencode/`, so create that directory first if
+it does not exist. Profiling requires `-count 1`. Inspect a captured profile
+with:
+
+```sh
+go tool pprof -top /tmp/opencode/query.cpu
+go tool pprof -top /tmp/opencode/config.cpu
+```
+
+The benchmark commands run through `go test` and need no generated version
+source or build tag.
+
 ## Source layout
 
 `main.go` handles command-line options. `query/` implements the query parser,
