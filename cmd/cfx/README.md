@@ -435,3 +435,102 @@ Use repeatable `--limit NAME=VALUE` to bound `input-bytes` per operand,
 `visited-elements` for comparison work, `results` for change count, and
 `output-bytes` for the report. These use the same defaults and ceilings as
 the query command. Use `cfx query -- diff` to pass an ambiguous query argument.
+
+## Merge
+
+`cfx merge [--mode MODE] [--output FORMAT] [--conflict POLICY] [--limit NAME=VALUE] FILE...`
+merges configuration documents recursively and writes canonical output to
+standard output. It requires at least two FILE operands, rejects empty paths,
+and accepts `-` at most once for standard input. Standard input requires an
+explicit concrete mode. Use `--` before operands beginning with a dash.
+
+| Option | Behavior |
+| --- | --- |
+| `-m`, `--mode MODE` | Choose `auto`, `conf`, `ini`, or `cfx` for every input. The default is `auto`. |
+| `-o`, `--output FORMAT` | Write `auto`, `conf`, `ini`, or `cfx`. The default is `auto`. |
+| `--conflict POLICY` | Choose `last` (the default) or `error` for unequal assignments at one path. |
+| `--limit NAME=VALUE` | Override `input-bytes`, `visited-elements`, or `output-bytes`. Repeat with a different name for each limit. |
+| `-h`, `--help` | Show command help. |
+
+A concrete `--mode` applies to every input. The default, `auto`, resolves each
+named file independently from its case-insensitive `.conf`, `.ini`, or `.cfx`
+extension and never inspects file contents; an unknown extension fails.
+`--output auto` selects the common resolved input mode and is a usage error
+when the inputs resolve to different modes. An explicit `conf`, `ini`, or `cfx`
+output accepts any input-mode combination that the selected format can
+represent. Output is always written to standard output, never to a file.
+
+Merging starts from an empty root table and processes inputs in argument order.
+Object keys are visited in sorted UTF-8 order. Under `last` (the default),
+later present assignments replace earlier values. Under `error`, unequal
+assignments at the same semantic path fail; equal assignments coalesce.
+Equality is CFX type-sensitive recursive equality: integers differ from
+floats, arrays compare in order, tables compare by keys independent of key
+order, and null equals only null. Missing keys do not conflict. Arrays and all
+non-table values, including null, replace as a whole; null is not deletion. A
+table versus non-table conflict follows the same policy: fail under `error`,
+or replace with the later value under `last`.
+
+Assertions remain metadata, never ordinary keys. Each assignment path keeps
+metadata from the input that supplies the winning value. Equal repeated values
+coalesce: later assertion metadata replaces earlier metadata when present, and
+absent later metadata does not erase metadata attached to the same equal value.
+Replacing a subtree discards assertions at and below that path before the
+winner's metadata is applied; assertions on unaffected paths remain. Every
+resulting assertion is validated against the final merged value. A winning
+assertion that is malformed, targets no value, or is incompatible with that
+value fails the merge; it never falls back to an earlier assertion. Assertions
+are validated even when the selected output dialect omits them, and CONF or INI
+output cannot represent a result that retains assertions.
+
+Diagnostics identify the input path and the deterministic semantic path using
+the config package's quoted-key and array-index notation; they never include
+configuration values. Nothing is written to standard output unless parsing,
+merging, assertion validation, representability, and encoding all succeed.
+
+The `input-bytes` limit bounds aggregate bytes read across all inputs,
+including standard input. `visited-elements` bounds merge traversal, counting
+each scalar, array, or table value visited once per input and once in the
+result. `output-bytes` bounds emitted output. Merge defaults are 64 MiB for
+input, 100,000 visited elements, and 64 MiB for output; the maximums are those
+listed under [Resource limits](#resource-limits). Limits must be positive
+decimal integers, and each limit name may be given once.
+
+| Exit status | Meaning |
+| --- | --- |
+| `0` | Success |
+| `1` | Input, parse, merge, assertion, limit, representability, or output failure |
+| `2` | Command-line usage error, including mixed input modes with `--output auto` |
+
+Merge performs no environment expansion, includes, file writes, or array
+concatenation.
+
+```sh
+tmpdir=$(mktemp -d)
+trap 'rm -rf "$tmpdir"' EXIT
+printf '%s\n' 'port = 8080' >"$tmpdir/base.cfx"
+printf '%s\n' 'port = 9090' 'enabled = true' >"$tmpdir/override.cfx"
+
+# Later inputs win; root keys are emitted in sorted order.
+cfx merge "$tmpdir/base.cfx" "$tmpdir/override.cfx"
+# stdout:
+# enabled = true
+# port = 9090
+
+# One operand may be stdin, with an explicit mode.
+printf '%s\n' 'port = 7070' | cfx merge --mode cfx "$tmpdir/base.cfx" -
+# stdout:
+# port = 7070
+
+# Mixed input modes require an explicit representable output.
+printf '%s\n' 'host = localhost' >"$tmpdir/app.conf"
+printf '%s\n' 'port = 8080' >"$tmpdir/app.cfx"
+cfx merge --output cfx "$tmpdir/app.conf" "$tmpdir/app.cfx"
+# stdout:
+# host = "localhost"
+# port = 8080
+
+# Unequal assignments at one path fail under the error policy.
+cfx merge --conflict error "$tmpdir/base.cfx" "$tmpdir/override.cfx"
+# no stdout; exits 1
+```

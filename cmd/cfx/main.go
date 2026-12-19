@@ -21,6 +21,7 @@ Commands:
   fmt        Format source on stdout
   validate, v Validate a configuration document
   diff       Compare configuration documents
+  merge      Merge configuration documents
   set        Set one assignment value in a configuration document
   delete     Delete one assignment from a configuration document
 
@@ -105,6 +106,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return runValidate(args[1:], stdin, stdout, stderr)
 	case "diff":
 		return runDiff(args[1:], stdin, stdout, stderr)
+	case "merge":
+		return runMerge(args[1:], stdin, stdout, stderr)
 	case "set":
 		return runSet(args[1:], stdin, stdout, stderr)
 	case "delete":
