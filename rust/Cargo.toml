@@ -7,3 +7,8 @@ build = "build.rs"
 
 [lib]
 path = "src/lib.rs"
+
+[[bench]]
+name = "cfx_bench"
+path = "benches/cfx_bench.rs"
+harness = false

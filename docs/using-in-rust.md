@@ -28,6 +28,8 @@ The `i64` annotation specifies the lookup type. This example uses `expect`
 with a fixed input. A parse failure or an invalid `port` value terminates the
 program with the corresponding message.
 
+See the [runnable example](../rust/examples/src/main.rs) and its [expected stdout](../tests/fixtures/examples/rust/basic.stdout).
+
 ## Read a configuration file
 
 The file-loading example uses a file named `settings.cfx` with this content.

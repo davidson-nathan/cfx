@@ -25,9 +25,6 @@ mod tests {
     #[test]
     fn canonical_encoding_quotes_values_that_need_protection() {
         let document = parse_ini(b"z = edge\nroot = \"#start\"\n").unwrap();
-        assert_eq!(
-            document.encode().unwrap(),
-            b"root = \"#start\"\nz = edge\n"
-        );
+        assert_eq!(document.encode().unwrap(), b"root = \"#start\"\nz = edge\n");
     }
 }

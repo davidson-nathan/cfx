@@ -10,14 +10,34 @@ npm install @nathansan/cfx
 
 Requires Node.js 20 or later. The package includes TypeScript declarations and supports both ES modules and CommonJS.
 
+TypeScript uses the same package. It ships declarations for both the ES module and CommonJS entry points, so there is no separate TypeScript package and no second native module.
+
 | Package version | Bundled native modules |
 | --- | --- |
 | 0.1.0 | Linux x64 with glibc |
 | 0.2.0 | Linux x64 and ARM64, macOS Intel and Apple silicon, Windows x64 |
+| 0.3.0 | Linux x64 and ARM64 (glibc), macOS Intel and Apple silicon, Windows x64 |
 
 On these platforms, npm installs the native module with the package.
 See the [JavaScript and TypeScript guide](https://github.com/nathansandev/cfx/blob/main/docs/using-in-javascript.md)
 for a TypeScript example and source build instructions.
+
+## Native requirements
+
+The native addon uses Node-API and loads the prebuilt binary for your platform.
+
+| Requirement | Support |
+| --- | --- |
+| Node.js | 20 or later |
+| `linux-x64`, `linux-arm64` | glibc 2.14 or later. musl-based distributions such as Alpine Linux are unsupported. |
+| `darwin-x64`, `darwin-arm64` | Supported |
+| `win32-x64` | Supported |
+| `win32-arm64` | Installs but is unsupported |
+| Custom builds | Set `CFX_NODE_ADDON_PATH` to a compatible addon |
+
+The Linux baseline is `GLIBC_2.14`, the highest versioned glibc symbol the addon
+requires, measured with `objdump -T` on the built addon. Release verification
+gates the prebuilt binaries against the same value.
 
 ## Read a configuration file
 

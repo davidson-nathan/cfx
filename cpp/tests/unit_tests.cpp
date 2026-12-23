@@ -16,6 +16,35 @@ using namespace cfx;
 
 namespace {
 
+void test_path_formatting() {
+  options opts;
+  opts.language = mode::cfx;
+  const std::string source =
+      "\"a.b\" = 1\n"
+      "[a]\n"
+      "b = 2\n"
+      "[[items]]\n"
+      "name = \"first\"\n"
+      "---\n"
+      "name = \"second\"\n";
+
+  auto parsed = parse_text(source, opts);
+  assert(parsed);
+  assert(parsed.value().lookup("a.b").as_int64().value() == 2);
+  assert(parsed.value().lookup("items[0].name").string_value() == "first");
+  assert(parsed.value().lookup("items[1].name").string_value() == "second");
+
+  auto encoded = encode(parsed.value(), opts);
+  assert(encoded);
+  assert(encoded.value() ==
+         "\"a.b\" = 1\n\n[a]\nb = 2\n\n[[items]]\nname = \"first\"\n\n"
+         "---\nname = \"second\"\n");
+
+  auto syntax = parse_syntax_text(source, opts);
+  assert(syntax);
+  assert(syntax.value().render().value() == source);
+}
+
 void test_file_apis() {
   namespace fs = std::filesystem;
   const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
@@ -94,6 +123,7 @@ void test_file_apis() {
 
 int main() {
   assert(cfx::version_string() == CFX_EXPECT_VERSION);
+  test_path_formatting();
   test_file_apis();
   options cfx_options;
   cfx_options.language = mode::cfx;

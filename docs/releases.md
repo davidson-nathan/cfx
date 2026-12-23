@@ -42,3 +42,32 @@ corresponding operating system.
 
 For Go and Rust, see the guides for [Go](using-in-go.md) and
 [Rust](using-in-rust.md) to add CFX to a project.
+
+## Maintainer release process
+
+1. Prepare and review the versioned section in root `CHANGELOG.md` and the
+   release notes. Commit the changelog as `chore(release): vX.Y.Z`.
+2. Run the release checks and merge or push the preparation commit to
+   `main` according to the repository's branch protections. The release
+   workflow requires the tagged commit to be reachable from `main`.
+3. Create a signed annotated `vX.Y.Z` tag on the verified remote commit.
+   Put the reviewed Markdown notes in the tag message body, after a title
+   and blank line. For example, run
+
+   ```sh
+   git tag --sign --cleanup=verbatim --file /path/to/notes.txt vX.Y.Z COMMIT
+   ```
+
+   Replace `COMMIT` with the reviewed commit SHA.
+   Omit the Downloads section from the tag because the workflow adds it.
+4. Push only the new tag. The Release workflow tests and packages the
+   project, then waits for the `release-approval` environment before
+   creating the GitHub Release. Authorized reviewers must approve the
+   deployment. The npm and VS Code Marketplace jobs follow publication and
+   use their respective environments.
+
+The workflow reads the tag message body as Markdown. A lightweight tag or an
+empty body uses GitHub-generated notes instead. Manual workflow dispatch
+runs a preview and does not publish. Check the Release workflow and both
+registry jobs for completion, then verify the release assets against
+`SHA256SUMS`. Registry publication can fail after the GitHub Release exists.

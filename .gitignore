@@ -1,6 +1,7 @@
 # Build output
 build/
 cfx-build/
+/bench.test
 /rust/target/
 /rust/examples/target/
 

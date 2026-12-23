@@ -6,9 +6,11 @@ import {
   type CfxIntegerValue,
   type CfxValue,
 } from "@nathansan/cfx";
+import cfx from "@nathansan/cfx";
 
 const config = parseBytes("port = 8080\n", Mode.CONF);
 const root: CfxValue = config.root;
+const snapshot = root.toSnapshot();
 const integer: CfxIntegerValue = Value.integer(1n);
 const exact: bigint = integer.value;
 const table: CfxValue = Value.table({ a: Value.string("x") });
@@ -25,10 +27,12 @@ document.removeArrayElement(["list"], 0n);
 document.close();
 
 void root;
+void snapshot;
 void exact;
 void table;
 void narrow;
 void config;
+void cfx.parseBytes;
 
 // @ts-expect-error unknown modes are rejected
 parseBytes("x", "YAML");

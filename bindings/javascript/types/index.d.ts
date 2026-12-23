@@ -49,9 +49,44 @@ export interface Limits {
 
 export interface CfxValueBase {
   readonly assertion?: string;
+  toSnapshot(): CfxValueSnapshot;
   /** Lossy convenience conversion. Metadata and numeric kinds are discarded. */
   toPlainObject(): unknown;
 }
+
+export type CfxValueSnapshot =
+  | {
+      readonly kind: "string";
+      readonly value: string;
+      readonly assertion?: string;
+    }
+  | {
+      readonly kind: "integer";
+      readonly value: bigint;
+      readonly assertion?: string;
+    }
+  | {
+      readonly kind: "float";
+      readonly value: number;
+      readonly floatBits: bigint;
+      readonly assertion?: string;
+    }
+  | {
+      readonly kind: "boolean";
+      readonly value: boolean;
+      readonly assertion?: string;
+    }
+  | { readonly kind: "null"; readonly assertion?: string }
+  | {
+      readonly kind: "array";
+      readonly items: readonly CfxValueSnapshot[];
+      readonly assertion?: string;
+    }
+  | {
+      readonly kind: "table";
+      readonly entries: readonly (readonly [string, CfxValueSnapshot])[];
+      readonly assertion?: string;
+    };
 
 export interface CfxStringValue extends CfxValueBase {
   readonly kind: "string";
@@ -262,3 +297,37 @@ export declare function parseSyntaxFile(
 
 export declare function valueEqual(left: CfxValue, right: CfxValue): boolean;
 export declare function documentEqual(left: CfxValue, right: CfxValue): boolean;
+
+declare const cfx: {
+  readonly Mode: typeof Mode;
+  readonly ValueKind: typeof ValueKind;
+  readonly Value: typeof Value;
+  readonly Instance: typeof Instance;
+  readonly Config: typeof Config;
+  readonly SyntaxDocument: typeof SyntaxDocument;
+  readonly parseBytes: typeof parseBytes;
+  readonly parseSyntaxBytes: typeof parseSyntaxBytes;
+  readonly parseFile: typeof parseFile;
+  readonly parseSyntaxFile: typeof parseSyntaxFile;
+  readonly valueEqual: typeof valueEqual;
+  readonly documentEqual: typeof documentEqual;
+  readonly Status: typeof Status;
+  readonly ErrorCategory: typeof ErrorCategory;
+  readonly CfxError: typeof CfxError;
+  readonly CfxAddonLoadError: typeof CfxAddonLoadError;
+  readonly CfxArgumentError: typeof CfxArgumentError;
+  readonly CfxOutOfMemoryError: typeof CfxOutOfMemoryError;
+  readonly CfxInvalidModeError: typeof CfxInvalidModeError;
+  readonly CfxParseError: typeof CfxParseError;
+  readonly CfxAbiMisuseError: typeof CfxAbiMisuseError;
+  readonly CfxUnsupportedAbiVersionError: typeof CfxUnsupportedAbiVersionError;
+  readonly CfxUnsupportedRepresentationError: typeof CfxUnsupportedRepresentationError;
+  readonly CfxResourceLimitError: typeof CfxResourceLimitError;
+  readonly CfxIoError: typeof CfxIoError;
+  readonly CfxBufferTooSmallError: typeof CfxBufferTooSmallError;
+  readonly CfxStaleRevisionError: typeof CfxStaleRevisionError;
+  readonly CfxIteratorInvalidatedError: typeof CfxIteratorInvalidatedError;
+  readonly CfxClosedHandleError: typeof CfxClosedHandleError;
+};
+
+export default cfx;

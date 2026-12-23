@@ -49,9 +49,44 @@ export interface Limits {
 
 export interface CfxValueBase {
   readonly assertion?: string;
+  toSnapshot(): CfxValueSnapshot;
   /** Lossy convenience conversion. Metadata and numeric kinds are discarded. */
   toPlainObject(): unknown;
 }
+
+export type CfxValueSnapshot =
+  | {
+      readonly kind: "string";
+      readonly value: string;
+      readonly assertion?: string;
+    }
+  | {
+      readonly kind: "integer";
+      readonly value: bigint;
+      readonly assertion?: string;
+    }
+  | {
+      readonly kind: "float";
+      readonly value: number;
+      readonly floatBits: bigint;
+      readonly assertion?: string;
+    }
+  | {
+      readonly kind: "boolean";
+      readonly value: boolean;
+      readonly assertion?: string;
+    }
+  | { readonly kind: "null"; readonly assertion?: string }
+  | {
+      readonly kind: "array";
+      readonly items: readonly CfxValueSnapshot[];
+      readonly assertion?: string;
+    }
+  | {
+      readonly kind: "table";
+      readonly entries: readonly (readonly [string, CfxValueSnapshot])[];
+      readonly assertion?: string;
+    };
 
 export interface CfxStringValue extends CfxValueBase {
   readonly kind: "string";

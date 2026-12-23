@@ -11,9 +11,9 @@ if [[ $(uname -s) != Linux ]]; then
 	exit 2
 fi
 
-VERSION=${CFX_CI_VERSION:-0.2.0}
+VERSION=${CFX_CI_VERSION:-0.3.0}
 if [[ ! $VERSION =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-	echo "CFX_CI_VERSION must be a numeric version such as 0.2.0" >&2
+	echo "CFX_CI_VERSION must be a numeric version such as 0.3.0" >&2
 	exit 2
 fi
 
@@ -52,7 +52,7 @@ python3 tools/test-report.py run --name cfx --directory "$TEST_LOGS" -- \
 	go test -count=1 ./cmd/cfx/... || test_status=1
 python3 tools/test-report.py summary --directory "$TEST_LOGS" --expect cross-language cfx \
 	--cross-report "$CI_DIR/tests/cross-language/report.json" || test_status=1
-if (( test_status )); then
+if ((test_status)); then
 	exit "$test_status"
 fi
 
@@ -102,9 +102,9 @@ python3 tools/verify-vsix.py "$CI_DIR/packages" "$VERSION" "$CI_DIR/tests/unpack
 
 step "Build the Linux npm package"
 CFX_PACKAGE_TARGETS=linux-x64 \
-CFX_NATIVE_PREBUILDS="$CI_DIR/node/modules" \
-CFX_PACKAGE_ROOT="$CI_DIR/packages" \
-CFX_PACKAGE_STAGE="$CI_DIR/staging/npm" \
+	CFX_NATIVE_PREBUILDS="$CI_DIR/node/modules" \
+	CFX_PACKAGE_ROOT="$CI_DIR/packages" \
+	CFX_PACKAGE_STAGE="$CI_DIR/staging/npm" \
 	node tools/package-release.mjs
 
 step "Install and exercise the wheel and npm tarball outside the checkout"

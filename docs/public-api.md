@@ -119,8 +119,9 @@ Import the `cfx` package. It requires Python 3.9 or later and ships `py.typed`.
 
 ## JavaScript and TypeScript
 
-Import the `cfx` package in Node.js 20 or later. It supports ESM and CommonJS,
-with TypeScript declarations for both.
+Import the `@nathansan/cfx` package in Node.js 20 or later. It supports ESM and
+CommonJS, with TypeScript declarations for both. One package and one native
+runtime serve JavaScript and TypeScript.
 [Using CFX from JavaScript and TypeScript](using-in-javascript.md) ·
 [C ABI specification](c-abi-specification.md)
 

@@ -108,7 +108,10 @@ fn cfx_array_edits_preserve_multiline_layout_and_comment_ranges() {
 fn cfx_array_table_edits_preserve_entry_headers_and_indexed_nodes() {
     let source = b"[[products]]\nname = \"Hammer\"\n---\nname = \"Nail\"\n";
     let mut syntax = SyntaxDocument::new(source, Mode::ModeCfx).unwrap();
-    assert_eq!(syntax.lookup("products[0]").unwrap().kind(), NodeKind::ArraySection);
+    assert_eq!(
+        syntax.lookup("products[0]").unwrap().kind(),
+        NodeKind::ArraySection
+    );
     assert_eq!(
         syntax.lookup("products[1]").unwrap().kind(),
         NodeKind::ArraySeparator
@@ -118,16 +121,13 @@ fn cfx_array_table_edits_preserve_entry_headers_and_indexed_nodes() {
         .append_array_table_entry("products", OwnedValue::table(Table::new()))
         .unwrap();
     syntax.remove_array_table_entry("products", 1).unwrap();
-    assert_eq!(
-        syntax.source(),
-        b"[[products]]\nname = \"Hammer\"\n---\n"
-    );
+    assert_eq!(syntax.source(), b"[[products]]\nname = \"Hammer\"\n---\n");
 }
 
 #[test]
 fn removing_a_repeated_token_preserves_the_surviving_token_id() {
-    let mut syntax = SyntaxDocument::new(b"[one]\nname = 1\n[two]\nname = 2\n", Mode::ModeCfx)
-        .unwrap();
+    let mut syntax =
+        SyntaxDocument::new(b"[one]\nname = 1\n[two]\nname = 2\n", Mode::ModeCfx).unwrap();
     let ids: Vec<_> = syntax
         .tokens()
         .iter()
@@ -148,10 +148,14 @@ fn scalar_replacement_rejects_containers_and_preserves_equal_values() {
     let source = b"items = [1]\ntext = \"s\\u0061me\"\n";
     let mut syntax = SyntaxDocument::new(source, Mode::ModeCfx).unwrap();
 
-    let error = syntax.replace_scalar("items", OwnedValue::integer(1)).unwrap_err();
+    let error = syntax
+        .replace_scalar("items", OwnedValue::integer(1))
+        .unwrap_err();
     assert_eq!(error.kind(), cfx::ErrorKind::InvalidEditOperation);
 
-    syntax.replace_scalar("text", OwnedValue::string("same")).unwrap();
+    syntax
+        .replace_scalar("text", OwnedValue::string("same"))
+        .unwrap();
     assert_eq!(syntax.source(), source);
     assert_eq!(syntax.revision(), 0);
 }
@@ -159,8 +163,13 @@ fn scalar_replacement_rejects_containers_and_preserves_equal_values() {
 #[test]
 fn insertion_uses_the_nearest_explicit_section() {
     let mut syntax = SyntaxDocument::new(b"[service]\nhttp.port = 8080\n", Mode::ModeCfx).unwrap();
-    syntax.insert_assignment("service.http.enabled", OwnedValue::boolean(true)).unwrap();
-    assert_eq!(syntax.source(), b"[service]\nhttp.port = 8080\nhttp.enabled = true\n");
+    syntax
+        .insert_assignment("service.http.enabled", OwnedValue::boolean(true))
+        .unwrap();
+    assert_eq!(
+        syntax.source(),
+        b"[service]\nhttp.port = 8080\nhttp.enabled = true\n"
+    );
 }
 
 #[test]
@@ -174,7 +183,9 @@ fn only_lossless_parsing_counts_retained_comments() {
     let semantic = cfx::parse_with_options(source, &options).unwrap();
     assert_eq!(semantic.lookup_typed::<i64>("port").unwrap(), 8080);
     assert!(semantic.source().is_none());
-    let error = SyntaxDocument::with_options(source, None, &options).err().unwrap();
+    let error = SyntaxDocument::with_options(source, None, &options)
+        .err()
+        .unwrap();
     assert_eq!(error.kind(), cfx::ErrorKind::ResourceLimit);
 }
 
@@ -194,7 +205,10 @@ fn missing_file_errors_include_the_path() {
 
 #[test]
 fn syntax_file_parsing_detects_mode_and_observes_input_limit() {
-    let path = fixture_root().join("cfx").join("lossless").join("source.cfx");
+    let path = fixture_root()
+        .join("cfx")
+        .join("lossless")
+        .join("source.cfx");
     let document = parse_syntax_file(&path, &Options::default()).unwrap();
     assert_eq!(document.mode(), Mode::ModeCfx);
     assert_eq!(document.filename(), path.to_str());

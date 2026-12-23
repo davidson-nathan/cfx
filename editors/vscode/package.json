@@ -89,6 +89,11 @@
   "devDependencies": {
     "@vscode/vsce": "4.1.1"
   },
+  "overrides": {
+    "@vscode/vsce": {
+      "minimatch": "11.0.21"
+    }
+  },
   "scripts": {
     "test": "node --test test/editing.test.js test/validation.test.js test/format.test.js",
     "test:host": "node test/run-host.js",

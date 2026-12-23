@@ -6,7 +6,7 @@ export CARGO_TARGET_DIR := $(abspath $(BUILD_DIR))/rust
 CMAKE_CONFIG ?= Release
 PYTHON ?= python3
 NPM ?= npm
-CFX_CI_VERSION ?= 0.2.0
+CFX_CI_VERSION ?= 0.3.0
 VERBOSE ?= 0
 
 .DEFAULT_GOAL := help
@@ -95,9 +95,9 @@ javascript: build-javascript ## Alias for the JavaScript native addon build
 python: python-wheel ## Alias for the Python wheel build
 
 version-test: ## Check version resolution and generated metadata behavior
-	./tools/test-versioning.sh
+	bash tools/test-versioning.sh
 
-ci: ## Run the Linux release CI simulation (CFX_CI_VERSION defaults to 0.2.0)
+ci: ## Run the Linux release CI simulation (CFX_CI_VERSION defaults to 0.3.0)
 	CFX_CI_VERSION="$(CFX_CI_VERSION)" bash tools/ci-linux.sh
 
 npm: build-javascript ## Build the JavaScript package's native addon

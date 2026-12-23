@@ -303,6 +303,43 @@ test("Symbol.dispose closes documents", () => {
   document.close();
 });
 
+test("the addon load error names every shipped native target", () => {
+  const source = readFileSync(join(packageRoot, "src", "binding.cjs"), "utf8");
+  const message = source.match(
+    /CFX native addon unavailable[\s\S]*?CFX_NODE_ADDON_PATH/,
+  );
+  assert.ok(message, "the loadAddon error message was not found");
+  for (const target of [
+    "linux-x64",
+    "linux-arm64",
+    "darwin-x64",
+    "darwin-arm64",
+    "win32-x64",
+  ]) {
+    assert.ok(
+      message[0].includes(target),
+      `${target} is missing from the addon load error`,
+    );
+  }
+});
+
+test("CommonJS declarations match the ESM declarations", () => {
+  const esm = readFileSync(join(packageRoot, "types", "index.d.ts"), "utf8");
+  const cjs = readFileSync(join(packageRoot, "types", "index.d.cts"), "utf8");
+  const esmNamedApi = esm.replace(/\ndeclare const cfx:[\s\S]*?\nexport default cfx;\n?$/, "");
+  assert.equal(
+    cjs.trimEnd(),
+    esmNamedApi.trimEnd(),
+    "CommonJS and ESM declarations must expose the same named API",
+  );
+  for (const name of Object.keys(api)) {
+    if (name === "default") continue;
+    const pattern = new RegExp(`export declare (?:class|function|const) ${name}\\b`);
+    assert.match(esm, pattern, `${name} is missing from index.d.ts`);
+    assert.match(cjs, pattern, `${name} is missing from index.d.cts`);
+  }
+});
+
 test("runtime exports are declared in the TypeScript surface", () => {
   const declarations = readFileSync(join(packageRoot, "types", "index.d.ts"), "utf8");
   for (const name of Object.keys(api)) {

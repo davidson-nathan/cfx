@@ -929,10 +929,19 @@ func (d *SyntaxDocument) applyEditLocked(replacements ...sourceReplacement) erro
 			return &Error{Category: ErrorCategoryInvalidEditOperation, Filename: d.filename, Message: "edit ranges overlap"}
 		}
 	}
-	result := append([]byte(nil), d.source...)
+	resultLength := len(d.source)
 	for _, r := range replacements {
-		result = append(result[:r.start], append([]byte(r.text), result[r.end:]...)...)
+		resultLength += len(r.text) - (r.end - r.start)
 	}
+	result := make([]byte, 0, resultLength)
+	sourceOffset := 0
+	for i := len(replacements) - 1; i >= 0; i-- {
+		r := replacements[i]
+		result = append(result, d.source[sourceOffset:r.start]...)
+		result = append(result, r.text...)
+		sourceOffset = r.end
+	}
+	result = append(result, d.source[sourceOffset:]...)
 	if sourceBytesEqual(result, d.source) {
 		return nil
 	}
@@ -943,7 +952,7 @@ func (d *SyntaxDocument) applyEditLocked(replacements ...sourceReplacement) erro
 		return &Error{Category: ErrorCategoryResourceLimit, Filename: d.filename,
 			Message: fmt.Sprintf("edited output exceeds limit of %d bytes", d.limits.outputBytes)}
 	}
-	candidate, err := parseSyntax(result, d.filename, d.opts)
+	candidate, err := parseSyntaxOwned(result, d.filename, d.opts)
 	if err != nil {
 		var structured *Error
 		if errors.As(err, &structured) && structured.Category == ErrorCategoryResourceLimit {

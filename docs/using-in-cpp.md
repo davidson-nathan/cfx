@@ -59,6 +59,8 @@ int main() {
 The parser and integer lookup each return a result. Check each result before
 calling `value()`. The configuration owns the data used by its root view.
 
+See the [runnable example](../cpp/examples/main.cpp) and its [expected stdout](../tests/fixtures/examples/cpp/basic.stdout).
+
 ## Read a configuration file
 
 The file-loading example uses a file named `settings.cfx` with this content.

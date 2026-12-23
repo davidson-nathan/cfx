@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -212,7 +213,7 @@ func (p *cfxParser) skipFullTrivia(parent *nodeData) {
 		if tok.Kind == SyntaxTokenComment {
 			p.d.recordComment(tok.Start, tok.End)
 		}
-		if parent != nil {
+		if parent != nil && p.d.lossless {
 			kind := SyntaxNodeTrivia
 			if tok.Kind == SyntaxTokenComment {
 				kind = SyntaxNodeComment
@@ -229,7 +230,7 @@ func (p *cfxParser) skipInlineTrivia(parent *nodeData) error {
 		tok := p.peek()
 		if tok.Kind == SyntaxTokenWhitespace {
 			p.take()
-			if parent != nil {
+			if parent != nil && p.d.lossless {
 				parent.children = append(parent.children, p.d.newNode(SyntaxNodeTrivia, tok.Start, tok.End, parent.path, "", nil))
 			}
 			continue
@@ -240,7 +241,7 @@ func (p *cfxParser) skipInlineTrivia(parent *nodeData) error {
 				return err
 			}
 			p.d.recordComment(tok.Start, tok.End)
-			if parent != nil {
+			if parent != nil && p.d.lossless {
 				parent.children = append(parent.children, p.d.newNode(SyntaxNodeComment, tok.Start, tok.End, parent.path, "", nil))
 			}
 			continue
@@ -562,11 +563,15 @@ func (p *cfxParser) finishStatement(parent *nodeData, valueEnd int) error {
 	if p.peek().Kind == SyntaxTokenComment && !strings.HasPrefix(p.peek().Text, "/*") {
 		tok := p.take()
 		p.d.recordComment(tok.Start, tok.End)
-		parent.children = append(parent.children, p.d.newNode(SyntaxNodeComment, tok.Start, tok.End, parent.path, "", nil))
+		if p.d.lossless {
+			parent.children = append(parent.children, p.d.newNode(SyntaxNodeComment, tok.Start, tok.End, parent.path, "", nil))
+		}
 	}
 	if p.peek().Kind == SyntaxTokenNewline {
 		tok := p.take()
-		parent.children = append(parent.children, p.d.newNode(SyntaxNodeTrivia, tok.Start, tok.End, parent.path, "", nil))
+		if p.d.lossless {
+			parent.children = append(parent.children, p.d.newNode(SyntaxNodeTrivia, tok.Start, tok.End, parent.path, "", nil))
+		}
 		return nil
 	}
 	if p.peek().Kind != SyntaxTokenEOF {
@@ -577,10 +582,11 @@ func (p *cfxParser) finishStatement(parent *nodeData, valueEnd int) error {
 }
 
 func (p *cfxParser) statementEnd(start, fallback int) int {
-	for _, tok := range p.tokens {
-		if tok.Start < fallback || tok.Start < start {
-			continue
-		}
+	searchFrom := max(start, fallback)
+	index := sort.Search(len(p.tokens), func(i int) bool {
+		return p.tokens[i].Start >= searchFrom
+	})
+	for _, tok := range p.tokens[index:] {
 		if tok.Kind == SyntaxTokenNewline {
 			return tok.End
 		}
@@ -594,7 +600,14 @@ func (p *cfxParser) statementEnd(start, fallback int) int {
 func (p *cfxParser) removalStart(tokenStart int) int {
 	lineStart := lineStartAt(p.d.source, tokenStart)
 	candidate := lineStart
-	for _, tok := range p.tokens {
+	end := sort.Search(len(p.tokens), func(i int) bool {
+		return p.tokens[i].Start >= tokenStart
+	})
+	for i := end - 1; i >= 0; i-- {
+		tok := p.tokens[i]
+		if tok.End <= lineStart {
+			break
+		}
 		if tok.Kind != SyntaxTokenComment || !strings.HasPrefix(tok.Text, "/*") || tok.End > tokenStart {
 			continue
 		}

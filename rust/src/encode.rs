@@ -45,8 +45,14 @@ pub fn position_at(source: &[u8], requested_offset: usize) -> Position {
             continue;
         }
 
-        position += crate::parser::next_char(&source[..offset], position)
-            .map_or(1, |(_, width)| width);
+        if source[position].is_ascii() {
+            position += 1;
+            column += 1;
+            continue;
+        }
+
+        position +=
+            crate::parser::next_char(&source[..offset], position).map_or(1, |(_, width)| width);
         column += 1;
     }
 
@@ -131,10 +137,7 @@ pub fn encode_with_options(
     encode_with_limits(document, &limits)
 }
 
-fn encode_with_limits(
-    document: &crate::Config,
-    limits: &NormalizedLimits,
-) -> Result<Vec<u8>> {
+fn encode_with_limits(document: &crate::Config, limits: &NormalizedLimits) -> Result<Vec<u8>> {
     let root = match document.root_owned() {
         OwnedValue::Table(table) => table,
         _ => return Err(unsupported("document root must be a table")),
@@ -350,7 +353,9 @@ fn emit_cfx_table(
     let array_entry = is_array_entry_path(path);
     if !direct.is_empty() {
         // An entry's assignments follow its header or separator on the next line.
-        context.output.separator(if array_entry { "\n" } else { "\n\n" })?;
+        context
+            .output
+            .separator(if array_entry { "\n" } else { "\n\n" })?;
         if !path.is_empty() && !array_entry {
             write_header(path, false, context.output)?;
             context.output.push("\n")?;
@@ -433,8 +438,12 @@ fn should_emit_block_array(
         return false;
     };
     if values.is_empty()
-        || values.iter().any(|value| !matches!(value, OwnedValue::Table(_)))
-        || path.iter().any(|component| array_index_component(component).is_some())
+        || values
+            .iter()
+            .any(|value| !matches!(value, OwnedValue::Table(_)))
+        || path
+            .iter()
+            .any(|component| array_index_component(component).is_some())
     {
         return false;
     }
@@ -491,7 +500,8 @@ fn write_header(path: &[String], array: bool, output: &mut BoundedOutput) -> Res
 }
 
 fn is_array_entry_path(path: &[String]) -> bool {
-    path.last().is_some_and(|component| array_index_component(component).is_some())
+    path.last()
+        .is_some_and(|component| array_index_component(component).is_some())
 }
 
 fn append_index(path: &[String], index: usize) -> Vec<String> {
@@ -634,9 +644,7 @@ fn format_float(value: f64) -> Result<String> {
         } else {
             (body, 0_i32)
         };
-    let (integer, fraction) = mantissa
-        .split_once('.')
-        .map_or((mantissa, ""), |parts| parts);
+    let (integer, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
     let mut digits = format!("{integer}{fraction}");
     let mut scale = exponent - fraction.len() as i32;
     while digits.as_bytes().first() == Some(&b'0') {

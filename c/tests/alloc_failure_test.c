@@ -59,8 +59,53 @@ static void check_iterator_retry(void) {
     assert(state.live == 0);
 }
 
+static void check_table_index_fallback(void) {
+    static const uint8_t source[] =
+        "key_0 = 0\nkey_1 = 1\nkey_2 = 2\nkey_3 = 3\n"
+        "key_4 = 4\nkey_5 = 5\nkey_6 = 6\nkey_7 = 7\n";
+    allocator_state baseline = {0, UINT64_MAX, 0};
+    cfx_instance_t *baseline_instance = NULL;
+    assert(cfx_instance_create(CFX_ABI_VERSION, limited_alloc, limited_free, &baseline,
+                               &baseline_instance, NULL) == CFX_STATUS_OK);
+    cfx_config_t *baseline_document = NULL;
+    assert(cfx_parse_bytes(baseline_instance, CFX_MODE_CFX, source, sizeof(source) - 1,
+                           NULL, &baseline_document, NULL) == CFX_STATUS_OK);
+    uint64_t allocation_count = baseline.calls;
+    assert(cfx_config_release(baseline_document) == CFX_STATUS_OK);
+    assert(cfx_instance_release(baseline_instance) == CFX_STATUS_OK);
+    assert(baseline.live == 0);
+
+    int fallback_seen = 0;
+    for (uint64_t fail_after = 0; fail_after < allocation_count; ++fail_after) {
+        allocator_state state = {0, fail_after, 0};
+        cfx_instance_t *instance = NULL;
+        cfx_status_t status = cfx_instance_create(CFX_ABI_VERSION, limited_alloc, limited_free,
+                                                  &state, &instance, NULL);
+        if (status != CFX_STATUS_OK) continue;
+        cfx_config_t *document = NULL;
+        status = cfx_parse_bytes(instance, CFX_MODE_CFX, source, sizeof(source) - 1,
+                                 NULL, &document, NULL);
+        if (status == CFX_STATUS_OK && state.calls > fail_after) {
+            state.fail_after = UINT64_MAX;
+            cfx_value_t *root = NULL;
+            cfx_value_t *last = NULL;
+            int64_t integer = -1;
+            assert(cfx_config_root(document, &root) == CFX_STATUS_OK);
+            assert(cfx_value_table_lookup(root, (const uint8_t *)"key_7", 5, &last, NULL) ==
+                   CFX_STATUS_OK);
+            assert(cfx_value_get_integer(last, &integer) == CFX_STATUS_OK && integer == 7);
+            fallback_seen = 1;
+        }
+        if (document) assert(cfx_config_release(document) == CFX_STATUS_OK);
+        assert(cfx_instance_release(instance) == CFX_STATUS_OK);
+        assert(state.live == 0);
+    }
+    assert(fallback_seen);
+}
+
 int main(void) {
     check_iterator_retry();
+    check_table_index_fallback();
     for (uint64_t fail_after = 0; fail_after != 64; ++fail_after) {
         allocator_state state = {0, fail_after, 0};
         cfx_instance_t *instance = NULL;

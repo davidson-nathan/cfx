@@ -169,7 +169,9 @@ impl Config {
         for component in components {
             current = match current.as_table() {
                 Some(table) => table.get(&component)?,
-                None => current.as_array()?.get(array_index_component(&component)?)?,
+                None => current
+                    .as_array()?
+                    .get(array_index_component(&component)?)?,
             };
         }
         Some(current)
@@ -372,24 +374,20 @@ impl Config {
             .as_deref()
             .ok_or_else(|| invalid_edit("document has no source"))?;
         let section = if mode == Mode::ModeCfx {
-            (1..path.len())
-                .rev()
-                .find_map(|length| {
-                    let candidate = path[..length].to_vec();
-                    self.statements
-                        .iter()
-                        .rfind(|statement| {
-                            is_section_kind(statement.kind) && statement.path == candidate
-                        })
-                        .cloned()
-                        .map(|statement| (candidate, statement))
-                })
+            (1..path.len()).rev().find_map(|length| {
+                let candidate = path[..length].to_vec();
+                self.statements
+                    .iter()
+                    .rfind(|statement| {
+                        is_section_kind(statement.kind) && statement.path == candidate
+                    })
+                    .cloned()
+                    .map(|statement| (candidate, statement))
+            })
         } else {
             self.statements
                 .iter()
-                .rfind(|statement| {
-                    is_section_kind(statement.kind) && statement.path == parent
-                })
+                .rfind(|statement| is_section_kind(statement.kind) && statement.path == parent)
                 .cloned()
                 .map(|statement| (parent.clone(), statement))
         };
@@ -670,7 +668,9 @@ impl Config {
         }
         let path = normalize_path_for_edit(&self.root, path);
         if path.is_empty() || !matches!(value, OwnedValue::Table(_)) {
-            return Err(invalid_edit("array entry requires a non-empty array path and table value"));
+            return Err(invalid_edit(
+                "array entry requires a non-empty array path and table value",
+            ));
         }
         if !is_representable_cfx_value(&value, 0, self.options.normalize_limits()?.nesting_depth) {
             return Err(invalid_edit("array entry is not representable"));
@@ -678,8 +678,13 @@ impl Config {
         let array = lookup_owned(&self.root, &path)
             .and_then(OwnedValue::as_array)
             .ok_or_else(|| invalid_edit("append-array-entry requires an array path"))?;
-        if array.iter().any(|entry| !matches!(entry, OwnedValue::Table(_))) {
-            return Err(invalid_edit("array path does not identify an array of tables"));
+        if array
+            .iter()
+            .any(|entry| !matches!(entry, OwnedValue::Table(_)))
+        {
+            return Err(invalid_edit(
+                "array path does not identify an array of tables",
+            ));
         }
         if self.array_entry_statements(&path, None).is_empty() {
             return Err(invalid_edit("array section path was not found"));
@@ -743,21 +748,26 @@ impl Config {
         let array = lookup_owned(&self.root, &path)
             .and_then(OwnedValue::as_array)
             .ok_or_else(|| invalid_edit("remove-array-entry requires an array path"))?;
-        if index >= array.len() || array.iter().any(|entry| !matches!(entry, OwnedValue::Table(_))) {
+        if index >= array.len()
+            || array
+                .iter()
+                .any(|entry| !matches!(entry, OwnedValue::Table(_)))
+        {
             return Err(invalid_edit("array entry index is out of range"));
         }
         let matching = self.array_entry_statements(&path, Some(index));
         if matching.is_empty() {
-            return Err(invalid_edit("array entry was not declared as an array section"));
+            return Err(invalid_edit(
+                "array entry was not declared as an array section",
+            ));
         }
         let next_declaration = self
             .statements
             .iter()
             .find(|statement| self.is_array_entry_declaration(&path, index + 1, statement));
         let retain_header = index == 0
-            && next_declaration.is_some_and(|statement| {
-                statement.kind == StatementKind::ArraySeparator
-            });
+            && next_declaration
+                .is_some_and(|statement| statement.kind == StatementKind::ArraySeparator);
         let retained_header = matching.iter().find_map(|statement| {
             (retain_header
                 && statement.kind == StatementKind::ArraySection
@@ -842,11 +852,7 @@ impl Config {
             .ok_or_else(|| invalid_edit("assignment path was not found"))
     }
 
-    fn array_entry_statements(
-        &self,
-        base: &[String],
-        index: Option<usize>,
-    ) -> Vec<&Statement> {
+    fn array_entry_statements(&self, base: &[String], index: Option<usize>) -> Vec<&Statement> {
         self.statements
             .iter()
             .filter(|statement| self.statement_matches_array(base, index, statement))
@@ -1403,7 +1409,9 @@ fn lookup_owned<'value>(value: &'value OwnedValue, path: &[String]) -> Option<&'
     for component in path {
         match current {
             OwnedValue::Table(table) => current = table.get(component)?,
-            OwnedValue::Array(values) => current = values.get(public_index_component(component)?)?,
+            OwnedValue::Array(values) => {
+                current = values.get(public_index_component(component)?)?
+            }
             _ => return None,
         }
     }

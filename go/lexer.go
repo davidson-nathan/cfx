@@ -388,15 +388,23 @@ func hasBOM(source []byte) bool {
 
 func validateUTF8(source []byte, filename string) error {
 	pos := 0
+	line := 1
+	column := 1
 	if hasBOM(source) {
 		pos = 3
 	}
 	for pos < len(source) {
 		r, size := utf8.DecodeRune(source[pos:])
 		if r == utf8.RuneError && size == 1 {
-			p := makePosition(source, pos)
+			p := Position{Offset: pos, Line: line, Column: column}
 			return positionedError(ErrorCategoryInvalidUTF8, nil, p.Offset, p.Line, p.Column,
 				filename, "invalid UTF-8 encoding")
+		}
+		if r == '\n' {
+			line++
+			column = 1
+		} else {
+			column++
 		}
 		pos += size
 	}

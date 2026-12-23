@@ -259,6 +259,13 @@ append_command() {
 	printf '%s\n' "$*" >>"$WORK_DIR/meta.$impl.commands"
 }
 
+check_example() {
+  local language=$1
+  shift
+  python3 "$REPO_ROOT/tools/check-example-output.py" \
+    "$REPO_ROOT/tests/fixtures/examples/$language/basic.stdout" "$@"
+}
+
 run_go() {
 	local log=$LOG_DIR/go.log
 	: >"$WORK_DIR/meta.go.commands"
@@ -288,7 +295,7 @@ run_go() {
 	append_command go "cd go/examples && go run -tags cfx_version_generated ."
 	if ! (
 		cd "$REPO_ROOT/go/examples"
-		CFX_EXPECT_VERSION="$CFX_VERSION" go run -tags cfx_version_generated .
+		CFX_EXPECT_VERSION="$CFX_VERSION" check_example go go run -tags cfx_version_generated .
 	) >>"$log" 2>&1; then
 		impl_meta go failed available "Go clean-checkout consumer failed" 1
 		echo "tools/test-cross-language.sh: Go consumer failed (see $log)" >&2
@@ -439,7 +446,7 @@ run_rust() {
 	if ! (
 		cd "$REPO_ROOT"
 		CFX_EXPECT_VERSION="$CFX_VERSION" \
-			cargo run --manifest-path rust/examples/Cargo.toml
+			check_example rust cargo run --manifest-path rust/examples/Cargo.toml
 	) >>"$log" 2>&1; then
 		impl_meta rust failed available "Rust clean-checkout consumer failed" 1
 		echo "tools/test-cross-language.sh: Rust consumer failed (see $log)" >&2
@@ -504,13 +511,12 @@ run_python() {
 		return 1
 	fi
 	parse_cfx_case_lines python "$log"
-	local output
-	output=$(cd "$REPO_ROOT" && CFX_LIB_PATH="$lib" PYTHONPATH="$REPO_ROOT/bindings/python/src" python3 bindings/python/examples/basic.py 2>>"$log")
-	if [[ "$output" != "8080" ]]; then
-		impl_meta python failed available "Python quickstart did not print 8080" 1
-		echo "tools/test-cross-language.sh: Python quickstart failed (see $log)" >&2
-		return 1
-	fi
+	if ! (cd "$REPO_ROOT" && CFX_LIB_PATH="$lib" PYTHONPATH="$REPO_ROOT/bindings/python/src" \
+    check_example python python3 bindings/python/examples/basic.py) 2>>"$log"; then
+    impl_meta python failed available "Python quickstart output check failed" 1
+    echo "tools/test-cross-language.sh: Python quickstart failed (see $log)" >&2
+    return 1
+  fi
 	impl_meta python passed available "" 0
 	return 0
 }
@@ -564,37 +570,29 @@ run_javascript() {
 		return 1
 	fi
 	parse_cfx_case_lines javascript "$log"
-	local output
-	output=$(cd "$REPO_ROOT/bindings/javascript" && CFX_NODE_ADDON_PATH="$addon" node examples/basic.mjs 2>>"$log")
-	if [[ "$output" != "8080" ]]; then
-		impl_meta javascript failed available "ESM quickstart did not print 8080" 1
-		echo "tools/test-cross-language.sh: ESM quickstart failed (see $log)" >&2
-		return 1
-	fi
-	output=$(cd "$REPO_ROOT/bindings/javascript" && CFX_NODE_ADDON_PATH="$addon" node examples/basic.cjs 2>>"$log")
-	if [[ "$output" != "8080" ]]; then
-		impl_meta javascript failed available "CommonJS quickstart did not print 8080" 1
-		echo "tools/test-cross-language.sh: CommonJS quickstart failed (see $log)" >&2
-		return 1
-	fi
 	local major minor
-	major=$(node -p 'process.versions.node.split(".")[0]')
-	minor=$(node -p 'process.versions.node.split(".")[1]')
-	if (( major > 22 || (major == 22 && minor >= 18) )); then
-		output=$(cd "$REPO_ROOT/bindings/javascript" && CFX_NODE_ADDON_PATH="$addon" node examples/basic.ts 2>>"$log")
-		if [[ "$output" != "8080" ]]; then
-			impl_meta javascript failed available "TypeScript quickstart did not print 8080" 1
-			echo "tools/test-cross-language.sh: TypeScript quickstart failed (see $log)" >&2
-			return 1
-		fi
-	elif (( major == 22 && minor >= 6 )); then
-		output=$(cd "$REPO_ROOT/bindings/javascript" && CFX_NODE_ADDON_PATH="$addon" node --experimental-strip-types examples/basic.ts 2>>"$log")
-		if [[ "$output" != "8080" ]]; then
-			impl_meta javascript failed available "TypeScript quickstart did not print 8080" 1
-			echo "tools/test-cross-language.sh: TypeScript quickstart failed (see $log)" >&2
-			return 1
-		fi
-	fi
+  major=$(node -p 'process.versions.node.split(".")[0]')
+  minor=$(node -p 'process.versions.node.split(".")[1]')
+  local variants=(examples/basic.mjs examples/basic.cjs)
+  local node_flags=()
+  if (( major > 22 || (major == 22 && minor >= 18) )); then
+    variants+=(examples/basic.ts)
+  elif (( major == 22 && minor >= 6 )); then
+    variants+=(examples/basic.ts)
+  fi
+  local variant
+  for variant in "${variants[@]}"; do
+    node_flags=()
+    if [[ "$variant" == *.ts ]] && (( major == 22 && minor < 18 )); then
+      node_flags+=(--experimental-strip-types)
+    fi
+    if ! (cd "$REPO_ROOT/bindings/javascript" && CFX_NODE_ADDON_PATH="$addon" \
+      check_example javascript node "${node_flags[@]}" "$variant") 2>>"$log"; then
+      impl_meta javascript failed available "JavaScript quickstart output check failed: $variant" 1
+      echo "tools/test-cross-language.sh: $variant failed (see $log)" >&2
+      return 1
+    fi
+  done
 	local tsc=""
 	if [[ -x "$REPO_ROOT/bindings/javascript/node_modules/.bin/tsc" ]]; then
 		tsc=$REPO_ROOT/bindings/javascript/node_modules/.bin/tsc

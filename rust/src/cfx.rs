@@ -852,8 +852,7 @@ impl<'source> CfxParser<'source> {
             }
             return Err(error.into());
         }
-        self.first_offsets
-            .insert(path.to_vec(), source_start);
+        self.first_offsets.insert(path.to_vec(), source_start);
         if matches!(value, OwnedValue::Table(_)) {
             self.table_kinds.insert(path.to_vec(), TableKind::Closed);
         }
@@ -906,11 +905,9 @@ impl<'source> CfxParser<'source> {
                 }
                 Some(OwnedValue::Array(_))
                     if self.open_arrays.contains(prefix)
-                        && path
-                            .get(length)
-                            .is_some_and(|component| array_index_component(component).is_some()) =>
-                {
-                }
+                        && path.get(length).is_some_and(|component| {
+                            array_index_component(component).is_some()
+                        }) => {}
                 Some(_) => {
                     let mut error = *self.budget.error(
                         ErrorKind::ScalarTableConflict,
@@ -951,8 +948,7 @@ impl<'source> CfxParser<'source> {
                     table.insert(key.clone(), OwnedValue::table(Table::new()));
                     self.open_tables.insert(prefix.to_vec());
                     self.table_kinds.insert(prefix.to_vec(), TableKind::Open);
-                    self.first_offsets
-                        .insert(prefix.to_vec(), offset);
+                    self.first_offsets.insert(prefix.to_vec(), offset);
                 }
             }
         }
@@ -968,9 +964,11 @@ impl<'source> CfxParser<'source> {
         raw_positions: &[usize],
     ) -> Result<(Vec<String>, bool)> {
         if raw_path.is_empty() {
-            return Err(self
-                .budget
-                .error(ErrorKind::InvalidKey, self.position, "section path is empty"));
+            return Err(self.budget.error(
+                ErrorKind::InvalidKey,
+                self.position,
+                "section path is empty",
+            ));
         }
         let path_start = raw_positions.first().copied().unwrap_or(self.position);
         let mut selected = Vec::with_capacity(raw_path.len() + 1);
@@ -1004,7 +1002,10 @@ impl<'source> CfxParser<'source> {
                     }
                     let entry_index = values.len() - 1;
                     selected.push(array_index_path_component(entry_index));
-                    if !matches!(lookup_owned(&self.root, &selected), Some(OwnedValue::Table(_))) {
+                    if !matches!(
+                        lookup_owned(&self.root, &selected),
+                        Some(OwnedValue::Table(_))
+                    ) {
                         return Err(self.budget.error(
                             ErrorKind::ScalarTableConflict,
                             path_start,
@@ -1050,8 +1051,11 @@ impl<'source> CfxParser<'source> {
         raw_positions: &[usize],
     ) -> Result<(Vec<String>, Vec<String>, usize)> {
         let leaf = raw_path.last().cloned().ok_or_else(|| {
-            self.budget
-                .error(ErrorKind::InvalidKey, self.position, "array section path is empty")
+            self.budget.error(
+                ErrorKind::InvalidKey,
+                self.position,
+                "array section path is empty",
+            )
         })?;
         let parent_raw = &raw_path[..raw_path.len() - 1];
         let parent_positions = &raw_positions[..raw_positions.len().saturating_sub(1)];
@@ -1090,17 +1094,17 @@ impl<'source> CfxParser<'source> {
                     .reserve(LimitDimension::TotalValues, 1, leaf_offset)?;
                 self.budget
                     .reserve(LimitDimension::TableEntries, 1, leaf_offset)?;
-                let table = lookup_table_mut(&mut self.root, &resolved_parent).ok_or_else(|| {
-                    self.budget.error(
-                        ErrorKind::ScalarTableConflict,
-                        path_start,
-                        "array section parent is not a table",
-                    )
-                })?;
+                let table =
+                    lookup_table_mut(&mut self.root, &resolved_parent).ok_or_else(|| {
+                        self.budget.error(
+                            ErrorKind::ScalarTableConflict,
+                            path_start,
+                            "array section parent is not a table",
+                        )
+                    })?;
                 table.insert(leaf, OwnedValue::array(Vec::new()));
                 self.open_arrays.insert(base.clone());
-                self.first_offsets
-                    .insert(base.clone(), path_start);
+                self.first_offsets.insert(base.clone(), path_start);
             }
         }
         let index = self.append_array_entry(&base, leaf_offset)?;
@@ -1137,10 +1141,8 @@ impl<'source> CfxParser<'source> {
         values.push(OwnedValue::table(Table::new()));
         let entry_path = append_index(base, current_len);
         self.open_tables.insert(entry_path.clone());
-        self.table_kinds
-            .insert(entry_path.clone(), TableKind::Open);
-        self.first_offsets
-            .insert(entry_path, offset);
+        self.table_kinds.insert(entry_path.clone(), TableKind::Open);
+        self.first_offsets.insert(entry_path, offset);
         Ok(current_len)
     }
 
@@ -1316,7 +1318,10 @@ fn lookup_value<'value>(value: &'value OwnedValue, path: &[String]) -> Option<&'
     }
 }
 
-fn lookup_owned_mut<'value>(root: &'value mut Table, path: &[String]) -> Option<&'value mut OwnedValue> {
+fn lookup_owned_mut<'value>(
+    root: &'value mut Table,
+    path: &[String],
+) -> Option<&'value mut OwnedValue> {
     let (first, rest) = path.split_first()?;
     lookup_value_mut(root.get_mut(first)?, rest)
 }

@@ -71,6 +71,8 @@ var fixtureArtifactSuffixes = []struct {
 
 func TestSpecificationFixtures(t *testing.T) {
 	repository := repositoryRoot(t)
+	dumpPath := os.Getenv("CFX_SPEC_DUMP")
+	var records []string
 	languages := []fixtureLanguage{
 		{name: "conf", root: "conf", extension: ".conf", mode: cfx.ModeConf},
 		{name: "ini", root: "ini", extension: ".ini", mode: cfx.ModeIni},
@@ -87,10 +89,18 @@ func TestSpecificationFixtures(t *testing.T) {
 			for _, tc := range cases {
 				tc := tc
 				t.Run(tc.id, func(t *testing.T) {
+					// Record before the behavioral assertions so a failing
+					// fixture still contributes its observed record.
+					if dumpPath != "" {
+						records = append(records, behaviorRecordFor(t, language, tc))
+					}
 					runSpecificationFixture(t, language, tc)
 				})
 			}
 		})
+	}
+	if dumpPath != "" {
+		writeBehaviorRecords(t, dumpPath, records)
 	}
 }
 
@@ -1104,4 +1114,170 @@ func setLimitDimension(options *cfx.Options, dimension string, value int64) erro
 		return fmt.Errorf("unknown limit dimension %q", dimension)
 	}
 	return nil
+}
+
+// Behavior records ---------------------------------------------------------
+//
+// One record is written per fixture case when CFX_SPEC_DUMP names a file. A
+// record is one tab-separated line of key=value fields in this fixed order:
+//
+//	case        <category>/<stem> fixture-relative case identifier
+//	status      ok or error
+//	category    structured error category, or -
+//	message     escaped diagnostic message, or -
+//	position    offset:line:column of the error, or -
+//	first       offset:line:column of the first declaration, or -
+//	canonical   byteLength:FNV-1a-64 of the canonical encoding, or -
+//	lossless    byteLength:FNV-1a-64 of the unedited lossless render, or -
+//	post-edit   16-hex-digit FNV-1a-64 of the render after the case's
+//	            configuration changes, or - when the case has no changes
+//
+// Digests use the 64-bit FNV-1a offset basis 14695981039346656037 and prime
+// 1099511628211, printed as 16 lowercase hexadecimal digits. Backslash, tab,
+// line feed, carriage return, and other control bytes in a message are escaped
+// so a record stays one line. A value that could not be produced is recorded
+// as error:<category> instead of a digest.
+
+func behaviorRecordFor(t *testing.T, language fixtureLanguage, tc fixtureCase) string {
+	t.Helper()
+	source, err := os.ReadFile(tc.sourcePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := "ok"
+	category, message, position, first := "-", "", "-", "-"
+	canonical, lossless, postEdit := "-", "-", "-"
+	doc, parseErr := cfx.ParseSyntaxBytes(source, tc.options)
+	if parseErr != nil {
+		status = "error"
+		var actual *cfx.Error
+		if errors.As(parseErr, &actual) {
+			category = string(actual.Category)
+			message = actual.Message
+			position = behaviorPosition(structuredPosition(actual))
+			first = behaviorPosition(actual.FirstPosition)
+		} else {
+			message = parseErr.Error()
+		}
+	} else if doc != nil {
+		if encoded, err := cfx.Encode(doc.Values(), cfx.Options{Mode: language.mode}); err != nil {
+			canonical = behaviorFailure(err)
+		} else {
+			canonical = behaviorDigest(encoded)
+		}
+		if rendered, err := doc.Render(); err != nil {
+			lossless = behaviorFailure(err)
+		} else {
+			lossless = behaviorDigest(rendered)
+		}
+		if tc.changesPath != "" {
+			postEdit = behaviorPostEdit(t, tc, source)
+		}
+	}
+	return strings.Join([]string{
+		"case=" + tc.id,
+		"status=" + status,
+		"category=" + category,
+		"message=" + behaviorField(message),
+		"position=" + position,
+		"first=" + first,
+		"canonical=" + canonical,
+		"lossless=" + lossless,
+		"post-edit=" + postEdit,
+	}, "\t")
+}
+
+func behaviorPostEdit(t *testing.T, tc fixtureCase, source []byte) string {
+	t.Helper()
+	doc, err := cfx.ParseSyntaxBytes(source, tc.options)
+	if err != nil {
+		return behaviorFailure(err)
+	}
+	ops, err := parseChangesFile(tc.changesPath)
+	if err != nil {
+		t.Fatalf("parse changes %s: %v", tc.changesPath, err)
+	}
+	if err := applyChanges(doc, ops); err != nil {
+		return behaviorFailure(err)
+	}
+	rendered, err := doc.Render()
+	if err != nil {
+		return behaviorFailure(err)
+	}
+	return fmt.Sprintf("%016x", fnv1a64(rendered))
+}
+
+func behaviorPosition(position *cfx.Position) string {
+	if position == nil {
+		return "-"
+	}
+	return fmt.Sprintf("%d:%d:%d", position.Offset, position.Line, position.Column)
+}
+
+func behaviorDigest(data []byte) string {
+	return fmt.Sprintf("%d:%016x", len(data), fnv1a64(data))
+}
+
+func behaviorFailure(err error) string {
+	var actual *cfx.Error
+	if errors.As(err, &actual) {
+		return "error:" + string(actual.Category)
+	}
+	return "error:unknown"
+}
+
+func behaviorField(value string) string {
+	if value == "" {
+		return "-"
+	}
+	var builder strings.Builder
+	for index := 0; index < len(value); index++ {
+		switch b := value[index]; b {
+		case '\\':
+			builder.WriteString(`\\`)
+		case '\t':
+			builder.WriteString(`\t`)
+		case '\n':
+			builder.WriteString(`\n`)
+		case '\r':
+			builder.WriteString(`\r`)
+		default:
+			if b < 0x20 {
+				fmt.Fprintf(&builder, `\x%02x`, b)
+			} else {
+				builder.WriteByte(b)
+			}
+		}
+	}
+	return builder.String()
+}
+
+func fnv1a64(data []byte) uint64 {
+	const (
+		offsetBasis uint64 = 14695981039346656037
+		prime       uint64 = 1099511628211
+	)
+	hash := offsetBasis
+	for _, b := range data {
+		hash ^= uint64(b)
+		hash *= prime
+	}
+	return hash
+}
+
+func writeBehaviorRecords(t *testing.T, path string, records []string) {
+	t.Helper()
+	sort.Strings(records)
+	if directory := filepath.Dir(path); directory != "" {
+		if err := os.MkdirAll(directory, 0o755); err != nil {
+			t.Fatalf("create behavior dump directory: %v", err)
+		}
+	}
+	content := strings.Join(records, "\n")
+	if content != "" {
+		content += "\n"
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatalf("write behavior dump: %v", err)
+	}
 }

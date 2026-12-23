@@ -90,7 +90,9 @@ for a published tag that includes your package.
 C, C++, Go, and Rust each have a native implementation. Python and the
 [npm package](https://www.npmjs.com/package/@nathansan/cfx) use the C parser
 through the [C ABI](docs/c-abi-specification.md). Both ship their native runtime
-in prebuilt packages. The npm package also includes TypeScript declarations.
+in prebuilt packages. The npm package also includes TypeScript declarations
+for the same API, so JavaScript and TypeScript share one package and one
+native runtime.
 
 ### Python from Git
 

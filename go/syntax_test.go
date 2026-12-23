@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -61,6 +62,44 @@ func TestSyntaxSnapshotsAreIndependent(t *testing.T) {
 	}
 	if doc.Source()[0] != 'k' {
 		t.Fatal("Source did not preserve the owned-copy behavior")
+	}
+}
+
+func TestParseSyntaxReaderRendersLosslessSource(t *testing.T) {
+	const source = "\ufeff# retained\r\nname = \"value\"  # inline\r\n"
+	doc, err := ParseSyntaxReader(bytes.NewBufferString(source), Options{Mode: ModeCfx})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rendered, err := doc.Render()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(rendered); got != source {
+		t.Fatalf("rendered source = %q, want %q", got, source)
+	}
+	tokens := doc.Tokens()
+	if len(tokens) == 0 || tokens[0].Kind != SyntaxTokenBOM || tokens[0].Text != "\ufeff" {
+		t.Fatalf("BOM token was not retained: %#v", tokens)
+	}
+}
+
+func TestParsedSemanticValuesRemainIsolated(t *testing.T) {
+	const source = "items = [1, {name = \"original\"}]\n"
+	doc := mustParseSyntax(t, source, ModeCfx)
+	values := doc.Values()
+	items, ok := values.Root.GetArray("items")
+	if !ok {
+		t.Fatal("items were not parsed as an array")
+	}
+	items[0] = Int{I: 99}
+	nestedValue, ok := items[1].(TableValue)
+	if !ok {
+		t.Fatalf("nested item has type %T", items[1])
+	}
+	nestedValue.T["name"] = String{S: "changed"}
+	if got := doc.Values(); !reflect.DeepEqual(got, mustParseSyntax(t, source, ModeCfx).Values()) {
+		t.Fatalf("mutating returned values changed parser state: %#v", got)
 	}
 }
 

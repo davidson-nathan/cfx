@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -25,11 +27,100 @@ struct language_info {
   mode selected;
 };
 
+bool parse_size(std::string_view text, std::size_t& output);
+
 std::string read_bytes(const fs::path& path) {
   std::ifstream input(path, std::ios::binary);
   std::ostringstream contents;
   contents << input.rdbuf();
   return contents.str();
+}
+
+options options_for_case(const language_info& language, const fs::path& category,
+                         const fs::path& source) {
+  options opts;
+  opts.language = language.selected;
+  const auto limits = category / (source.stem().string() + ".limits");
+  if (fs::exists(limits)) {
+    std::istringstream settings(read_bytes(limits));
+    std::string line;
+    while (std::getline(settings, line)) {
+      if (!line.empty() && line.back() == '\r') line.pop_back();
+      const auto equal = line.find('=');
+      if (equal == std::string::npos) continue;
+      std::size_t number{};
+      parse_size(line.substr(equal + 1), number);
+      const auto dimension = line.substr(0, equal);
+      if (dimension == "input-bytes") opts.max_input_bytes = static_cast<std::int64_t>(number);
+      else if (dimension == "nesting-depth") opts.max_nesting_depth = static_cast<std::int64_t>(number);
+      else if (dimension == "total-values") opts.max_total_values = static_cast<std::int64_t>(number);
+      else if (dimension == "table-entries") opts.max_table_entries = static_cast<std::int64_t>(number);
+      else if (dimension == "array-elements") opts.max_array_elements = static_cast<std::int64_t>(number);
+      else if (dimension == "string-bytes") opts.max_string_bytes = static_cast<std::int64_t>(number);
+      else if (dimension == "key-bytes") opts.max_key_bytes = static_cast<std::int64_t>(number);
+      else if (dimension == "retained-comment-bytes") opts.max_retained_comment_bytes = static_cast<std::int64_t>(number);
+      else if (dimension == "output-bytes") opts.max_output_bytes = static_cast<std::int64_t>(number);
+    }
+  }
+  return opts;
+}
+
+std::uint64_t fnv1a(std::string_view text) {
+  std::uint64_t hash = 14695981039346656037ULL;
+  for (const unsigned char byte : text) {
+    hash ^= byte;
+    hash *= 1099511628211ULL;
+  }
+  return hash;
+}
+
+std::string format_digest(std::uint64_t digest) {
+  char buffer[17];
+  std::snprintf(buffer, sizeof(buffer), "%016llx",
+                static_cast<unsigned long long>(digest));
+  return buffer;
+}
+
+std::string format_position(const std::optional<position>& where) {
+  if (!where) return "-";
+  return std::to_string(where->offset) + ":" + std::to_string(where->line) +
+         ":" + std::to_string(where->column);
+}
+
+std::string behavior_field(std::string_view value) {
+  if (value.empty()) return "-";
+  std::string escaped;
+  for (const unsigned char byte : value) {
+    switch (byte) {
+      case '\\': escaped += "\\\\"; break;
+      case '\t': escaped += "\\t"; break;
+      case '\n': escaped += "\\n"; break;
+      case '\r': escaped += "\\r"; break;
+      default:
+        if (byte < 0x20) {
+          char buffer[5];
+          std::snprintf(buffer, sizeof(buffer), "\\x%02x",
+                        static_cast<unsigned>(byte));
+          escaped += buffer;
+        } else {
+          escaped.push_back(static_cast<char>(byte));
+        }
+    }
+  }
+  return escaped;
+}
+
+std::string behavior_failure(const error& diagnostic) {
+  return "error:" + std::string(diagnostic.category_name());
+}
+
+std::string behavior_digest(std::string_view data) {
+  return std::to_string(data.size()) + ":" + format_digest(fnv1a(data));
+}
+
+std::string behavior_output(const result<std::string>& output) {
+  if (!output) return behavior_failure(output.error_value());
+  return behavior_digest(output.value());
 }
 
 std::vector<std::string> split_pointer(std::string_view pointer) {
@@ -189,7 +280,7 @@ bool matches_error(const error& actual, const fs::path& expected_path) {
   return !first.has_value() || actual.first_position == first;
 }
 
-bool apply_changes(syntax_document& document, const fs::path& path) {
+result<void> apply_changes(syntax_document& document, const fs::path& path) {
   std::istringstream lines(read_bytes(path));
   std::string line;
   while (std::getline(lines, line)) {
@@ -203,64 +294,56 @@ bool apply_changes(syntax_document& document, const fs::path& path) {
       return dotted_path(split_pointer(pointer));
     }();
     auto item = fixture_literal(kind, literal);
+    result<void> outcome;
     if (operation == "replace-scalar") {
-      if (!item || !document.replace_scalar(dotted, item.value())) return false;
+      if (!item) return item.error_value();
+      outcome = document.replace_scalar(dotted, item.value());
     } else if (operation == "insert-assignment") {
-      if (!item || !document.insert_assignment(dotted, item.value())) return false;
+      if (!item) return item.error_value();
+      outcome = document.insert_assignment(dotted, item.value());
     } else if (operation == "remove-assignment") {
-      if (!document.remove_assignment(dotted)) return false;
+      outcome = document.remove_assignment(dotted);
     } else if (operation == "create-table") {
-      if (!document.create_section(dotted)) return false;
+      outcome = document.create_section(dotted);
     } else if (operation == "remove-table") {
-      if (!document.remove_section(dotted)) return false;
+      outcome = document.remove_section(dotted);
     } else if (operation == "append-array") {
-      if (!item || !document.append_array_element(dotted, item.value())) return false;
+      if (!item) return item.error_value();
+      outcome = document.append_array_element(dotted, item.value());
     } else if (operation == "append-array-entry") {
-      if (!item || !document.append_array_table_entry(dotted, item.value())) return false;
+      if (!item) return item.error_value();
+      outcome = document.append_array_table_entry(dotted, item.value());
     } else if (operation == "remove-array-element") {
       std::size_t array_index{};
-      if (!parse_size(kind, array_index) || !document.remove_array_element(dotted, array_index)) return false;
+      if (!parse_size(kind, array_index)) {
+        return failure_void(error_category::invalid_edit_operation,
+                            "invalid array index");
+      }
+      outcome = document.remove_array_element(dotted, array_index);
     } else if (operation == "remove-array-entry") {
       std::size_t array_index{};
-      if (!parse_size(kind, array_index) || !document.remove_array_table_entry(dotted, array_index)) return false;
+      if (!parse_size(kind, array_index)) {
+        return failure_void(error_category::invalid_edit_operation,
+                            "invalid array index");
+      }
+      outcome = document.remove_array_table_entry(dotted, array_index);
     } else if (operation == "set-assertion") {
-      if (!document.set_assertion(dotted, kind)) return false;
+      outcome = document.set_assertion(dotted, kind);
     } else if (operation == "remove-assertion") {
-      if (!document.remove_assertion(dotted)) return false;
+      outcome = document.remove_assertion(dotted);
     } else {
-      return false;
+      return failure_void(error_category::invalid_edit_operation,
+                          "unknown change operation");
     }
+    if (!outcome) return outcome;
   }
-  return true;
+  return {};
 }
 
 bool check_case(const language_info& language, const fs::path& category,
                 const fs::path& source) {
   const auto stem = source.stem().string();
-  options opts;
-  opts.language = language.selected;
-  const auto limits = category / (stem + ".limits");
-  if (fs::exists(limits)) {
-    std::istringstream settings(read_bytes(limits));
-    std::string line;
-    while (std::getline(settings, line)) {
-      if (!line.empty() && line.back() == '\r') line.pop_back();
-      const auto equal = line.find('=');
-      if (equal == std::string::npos) continue;
-      std::size_t number{};
-      parse_size(line.substr(equal + 1), number);
-      const auto dimension = line.substr(0, equal);
-      if (dimension == "input-bytes") opts.max_input_bytes = static_cast<std::int64_t>(number);
-      else if (dimension == "nesting-depth") opts.max_nesting_depth = static_cast<std::int64_t>(number);
-      else if (dimension == "total-values") opts.max_total_values = static_cast<std::int64_t>(number);
-      else if (dimension == "table-entries") opts.max_table_entries = static_cast<std::int64_t>(number);
-      else if (dimension == "array-elements") opts.max_array_elements = static_cast<std::int64_t>(number);
-      else if (dimension == "string-bytes") opts.max_string_bytes = static_cast<std::int64_t>(number);
-      else if (dimension == "key-bytes") opts.max_key_bytes = static_cast<std::int64_t>(number);
-      else if (dimension == "retained-comment-bytes") opts.max_retained_comment_bytes = static_cast<std::int64_t>(number);
-      else if (dimension == "output-bytes") opts.max_output_bytes = static_cast<std::int64_t>(number);
-    }
-  }
+  const options opts = options_for_case(language, category, source);
   const auto data = read_bytes(source);
   auto parsed = parse_syntax_text(data, opts);
   const auto expected_error_path = category / (stem + ".expected.error");
@@ -288,6 +371,51 @@ bool check_case(const language_info& language, const fs::path& category,
   return true;
 }
 
+// One CFX_SPEC_DUMP record per fixture case: a tab-separated list of
+// key=value fields in the shared order
+//   case status category message position first canonical lossless post-edit
+// Identifiers are <category>/<stem>. Positions are offset:line:column or '-'.
+// Message text is escaped to stay on one line. Digests are FNV-1a-64 over the
+// bytes, printed as <byte-length>:<16 lowercase hex digits>, or
+// error:<category> when the output could not be produced.
+std::string dump_case(const std::string& case_id,
+                      const language_info& language, const fs::path& category,
+                      const fs::path& source) {
+  const auto data = read_bytes(source);
+  const options opts = options_for_case(language, category, source);
+  auto parsed = parse_syntax_text(data, opts);
+  if (!parsed) {
+    const error& diagnostic = parsed.error_value();
+    return "case=" + case_id + "\tstatus=error\tcategory=" +
+           diagnostic.category_name() + "\tmessage=" +
+           behavior_field(diagnostic.message) + "\tposition=" +
+           format_position(diagnostic.source_position) + "\tfirst=" +
+           format_position(diagnostic.first_position) +
+           "\tcanonical=-\tlossless=-\tpost-edit=-";
+  }
+  syntax_document document = std::move(parsed.value());
+  options canonical_options;
+  canonical_options.language = language.selected;
+  const auto canonical = encode(document.values(), canonical_options);
+  const auto lossless = document.render();
+  std::string post_edit = "-";
+  const auto changes = category / (source.stem().string() + ".changes");
+  if (fs::exists(changes)) {
+    const auto applied = apply_changes(document, changes);
+    if (!applied) {
+      post_edit = behavior_failure(applied.error_value());
+    } else {
+      const auto rendered = document.render();
+      post_edit = rendered ? format_digest(fnv1a(rendered.value()))
+                           : behavior_failure(rendered.error_value());
+    }
+  }
+  return "case=" + case_id + "\tstatus=ok\tcategory=-\tmessage=-" +
+         "\tposition=-\tfirst=-\tcanonical=" + behavior_output(canonical) +
+         "\tlossless=" + behavior_output(lossless) + "\tpost-edit=" +
+         post_edit;
+}
+
 }  // namespace
 
 int main() {
@@ -295,6 +423,16 @@ int main() {
   const std::vector<language_info> languages = {{"conf", ".conf", mode::conf},
                                                 {"ini", ".ini", mode::ini},
                                                 {"cfx", ".cfx", mode::cfx}};
+  std::ofstream dump;
+  const char* dump_path = std::getenv("CFX_SPEC_DUMP");
+  if (dump_path != nullptr && dump_path[0] != '\0') {
+    dump.open(dump_path, std::ios::binary | std::ios::trunc);
+    if (!dump) {
+      std::cerr << "cannot open CFX_SPEC_DUMP file: " << dump_path << '\n';
+      return 1;
+    }
+  }
+  std::vector<std::string> dump_records;
   int failures = 0;
   for (const auto& language : languages) {
     for (const std::string category_name : {"valid", "invalid", "canonical", "lossless", "limits"}) {
@@ -316,6 +454,10 @@ int main() {
         const auto stem = source.stem().string();
         const auto case_id = language.name + "/" + category_name + "/" + stem;
         const bool okay = check_case(language, category, source);
+        if (dump) {
+          dump_records.push_back(
+              dump_case(category_name + "/" + stem, language, category, source));
+        }
         std::cout << "CFX_CASE " << case_id << (okay ? " passed\n" : " failed\n");
         if (!okay) {
           std::cerr << "CFX_CASE " << case_id << " failed\n";
@@ -323,6 +465,10 @@ int main() {
         }
       }
     }
+  }
+  if (dump) {
+    std::sort(dump_records.begin(), dump_records.end());
+    for (const auto& record : dump_records) dump << record << '\n';
   }
   if (failures != 0) return 1;
   std::cout << "cfx C++ spec tests passed\n";

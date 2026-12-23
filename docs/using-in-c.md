@@ -100,6 +100,8 @@ cleanup:
 The C API returns a status for each operation. The program checks those
 statuses and releases the configuration before releasing its instance.
 
+See the [runnable example](../c/examples/main.c) and its [expected stdout](../tests/fixtures/examples/c/basic.stdout).
+
 ## Read a configuration file
 
 The file-loading example uses a file named `settings.cfx` with this content.

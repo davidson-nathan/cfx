@@ -12,10 +12,7 @@
     "noEmit": true,
     "skipLibCheck": false,
     "types": [],
-    "baseUrl": ".",
-    "paths": {
-      "@nathansan/cfx": ["./types/index.d.ts"]
-    }
+    "baseUrl": "."
   },
-  "include": ["tests/types.test.ts", "examples/basic.ts"]
+  "include": ["tests/types.test.mts", "tests/types.test.cts", "examples/basic.ts"]
 }

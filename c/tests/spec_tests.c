@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -351,14 +352,298 @@ static int run_fixture(cfx_instance_t *instance, const char *language, const cha
     return okay;
 }
 
+/*
+ * CFX_SPEC_DUMP support: one behavior record per fixture case. The record is
+ * a tab-separated list of key=value fields:
+ *
+ *   case=<id> status=<status> category=<error code> message=<escaped text>
+ *   position=<offset:line:column|-> first=<offset:line:column|->
+ *   canonical=<byte length:digest|-> lossless=<byte length:digest|->
+ *   post-edit=<digest|->
+ *
+ * Digests are FNV-1a-64 (offset basis 14695981039346656037, prime
+ * 1099511628211) of the canonical encoding, the lossless render, and the
+ * post-edit render.
+ */
+
+static uint64_t record_digest_bytes(const uint8_t *data, uint64_t size) {
+    uint64_t hash = UINT64_C(14695981039346656037);
+    for (uint64_t index = 0; index < size; ++index) {
+        hash ^= data[index];
+        hash *= UINT64_C(1099511628211);
+    }
+    return hash;
+}
+
+static const char *record_code_name(cfx_error_code_t code) {
+    switch (code) {
+    case CFX_ERROR_NONE: return "none";
+    case CFX_ERROR_INVALID_ARGUMENT: return "invalid-argument";
+    case CFX_ERROR_INVALID_MODE: return "invalid-mode";
+    case CFX_ERROR_INVALID_UTF8: return "invalid-utf8";
+    case CFX_ERROR_UNEXPECTED_TOKEN: return "unexpected-token";
+    case CFX_ERROR_INVALID_KEY: return "invalid-key";
+    case CFX_ERROR_INVALID_STRING: return "invalid-string";
+    case CFX_ERROR_INVALID_NUMBER: return "invalid-number";
+    case CFX_ERROR_INTEGER_OVERFLOW: return "integer-overflow";
+    case CFX_ERROR_NONFINITE_FLOAT: return "non-finite-float";
+    case CFX_ERROR_DUPLICATE_KEY: return "duplicate-key";
+    case CFX_ERROR_DUPLICATE_SECTION: return "duplicate-or-conflicting-section";
+    case CFX_ERROR_ASSERTION_MISMATCH: return "type-assertion-mismatch";
+    case CFX_ERROR_UNKNOWN_ASSERTION: return "unknown-type-assertion";
+    case CFX_ERROR_INVALID_EDIT_OPERATION: return "invalid-edit-operation";
+    case CFX_ERROR_RESOURCE_LIMIT: return "resource-limit";
+    case CFX_ERROR_UNSUPPORTED_REPRESENTATION: return "unsupported-representation";
+    case CFX_ERROR_IO_FAILURE: return "io-failure";
+    case CFX_ERROR_ABI_MISUSE: return "abi-misuse";
+    case CFX_ERROR_UNSUPPORTED_VERSION: return "unsupported-version";
+    case CFX_ERROR_INVALID_ESCAPE: return "invalid-escape";
+    case CFX_ERROR_FLOAT_UNDERFLOW: return "float-underflow";
+    case CFX_ERROR_SCALAR_TABLE_CONFLICT: return "scalar-table-conflict";
+    default: return "unknown";
+    }
+}
+
+static void record_escape(char *out, size_t capacity, const uint8_t *data,
+                          uint64_t size) {
+    size_t written = 0;
+    if (!data || size == 0) {
+        if (capacity > 0) out[0] = 0;
+        return;
+    }
+    for (uint64_t index = 0; index < size; ++index) {
+        uint8_t byte = data[index];
+        if (byte == '\\' || byte == '\t' || byte == '\n' || byte == '\r') {
+            if (written + 2 >= capacity) break;
+            out[written++] = '\\';
+            out[written++] = byte == '\\' ? '\\' : byte == '\t' ? 't'
+                           : byte == '\n' ? 'n' : 'r';
+        } else if (byte < 0x20) {
+            if (written + 4 >= capacity) break;
+            int printed = snprintf(out + written, capacity - written,
+                                   "\\x%02x", (unsigned)byte);
+            if (printed > 0) written += (size_t)printed;
+        } else {
+            if (written + 1 >= capacity) break;
+            out[written++] = (char)byte;
+        }
+    }
+    out[written] = 0;
+}
+
+static void record_position(char *out, size_t capacity, uint8_t present,
+                            uint64_t offset, uint64_t line, uint64_t column) {
+    if (!present) {
+        (void)snprintf(out, capacity, "-");
+    } else {
+        (void)snprintf(out, capacity, "%" PRIu64 ":%" PRIu64 ":%" PRIu64,
+                       offset, line, column);
+    }
+}
+
+static void record_digest_field(char *out, size_t capacity, int present,
+                                uint64_t size, uint64_t digest) {
+    if (!present) {
+        (void)snprintf(out, capacity, "-");
+    } else {
+        (void)snprintf(out, capacity, "%" PRIu64 ":%016" PRIx64, size, digest);
+    }
+}
+
+static int record_render(cfx_syntax_document_t *document, uint64_t *out_size,
+                         uint64_t *out_digest) {
+    cfx_buffer_t *buffer = NULL;
+    int okay = 0;
+    if (cfx_syntax_document_render_to_buffer(document, &buffer, NULL) == CFX_STATUS_OK) {
+        const uint8_t *data = NULL;
+        uint64_t size = 0;
+        if (cfx_buffer_data(buffer, &data, &size) == CFX_STATUS_OK) {
+            *out_size = size;
+            *out_digest = record_digest_bytes(data, size);
+            okay = 1;
+        }
+    }
+    if (buffer) cfx_buffer_release(buffer);
+    return okay;
+}
+
+/* Records are buffered and sorted so the dump does not depend on discovery
+ * order. Identical records sort identically across implementations. */
+typedef struct {
+    char **lines;
+    size_t count;
+    size_t capacity;
+} record_list;
+
+static void record_list_add(record_list *list, const char *line) {
+    if (list->count == list->capacity) {
+        size_t next = list->capacity ? list->capacity * 2 : 64;
+        char **grown = (char **)realloc(list->lines, next * sizeof(*grown));
+        if (!grown) return;
+        list->lines = grown;
+        list->capacity = next;
+    }
+    size_t length = strlen(line);
+    list->lines[list->count] = (char *)malloc(length + 1);
+    if (!list->lines[list->count]) return;
+    memcpy(list->lines[list->count], line, length + 1);
+    ++list->count;
+}
+
+static int compare_record_lines(const void *left, const void *right) {
+    const char *const *a = (const char *const *)left;
+    const char *const *b = (const char *const *)right;
+    return strcmp(*a, *b);
+}
+
+static void record_list_write(record_list *list, FILE *out) {
+    if (list->count > 1) {
+        qsort(list->lines, list->count, sizeof(*list->lines), compare_record_lines);
+    }
+    for (size_t index = 0; index < list->count; ++index) {
+        fputs(list->lines[index], out);
+        fputc('\n', out);
+        free(list->lines[index]);
+    }
+    free(list->lines);
+    list->lines = NULL;
+    list->count = 0;
+    list->capacity = 0;
+}
+
+static void record_fixture(cfx_instance_t *instance, const char *language,
+                           const char *category, const char *name,
+                           record_list *records) {
+    const char *extension = !strcmp(language, "conf") ? ".conf"
+                          : !strcmp(language, "ini") ? ".ini" : ".cfx";
+    char source_path[1024], base[1024], limits_path[1024], changes[1024];
+    (void)snprintf(source_path, sizeof(source_path), "%s/tests/fixtures/spec/%s/%s/%s%s",
+                   CFX_SOURCE_DIR, language, category, name, extension);
+    (void)snprintf(base, sizeof(base), "%s/tests/fixtures/spec/%s/%s/%s",
+                   CFX_SOURCE_DIR, language, category, name);
+    (void)snprintf(limits_path, sizeof(limits_path), "%s.limits", base);
+    (void)snprintf(changes, sizeof(changes), "%s.changes", base);
+
+    uint64_t input_size = 0;
+    char *input = read_file(source_path, &input_size);
+    if (!input) {
+        char record[512];
+        (void)snprintf(record, sizeof(record),
+                       "case=%s/%s\tstatus=error\tcategory=-\tmessage=-"
+                       "\tposition=-\tfirst=-\tcanonical=-\tlossless=-\tpost-edit=-",
+                       category, name);
+        record_list_add(records, record);
+        return;
+    }
+
+    cfx_parse_options_t *options = NULL;
+    if (cfx_parse_options_create(instance, &options, NULL) != CFX_STATUS_OK ||
+        !apply_limits(options, limits_path)) {
+        if (options) cfx_parse_options_release(options);
+        free(input);
+        return;
+    }
+
+    cfx_config_t *config = NULL;
+    cfx_error_t *error = NULL;
+    cfx_status_t status = cfx_parse_bytes(instance, mode_for(language),
+                                          (const uint8_t *)input, input_size,
+                                          options, &config, &error);
+    char category_text[64] = "-";
+    char message[1024] = "-";
+    char position[64] = "-";
+    char first[64] = "-";
+    if (error) {
+        cfx_error_code_t code = CFX_ERROR_NONE;
+        (void)cfx_error_code(error, &code);
+        (void)snprintf(category_text, sizeof(category_text), "%s",
+                       record_code_name(code));
+        const uint8_t *text = NULL;
+        uint64_t text_size = 0;
+        if (cfx_error_message(error, &text, &text_size) == CFX_STATUS_OK) {
+            record_escape(message, sizeof(message), text, text_size);
+        }
+        uint8_t present = 0;
+        uint64_t offset = 0, line = 0, column = 0;
+        if (cfx_error_position(error, &present, &offset, &line, &column) == CFX_STATUS_OK) {
+            record_position(position, sizeof(position), present, offset, line, column);
+        }
+        if (cfx_error_first_declaration_position(error, &present, &offset,
+                                                 &line, &column) == CFX_STATUS_OK) {
+            record_position(first, sizeof(first), present, offset, line, column);
+        }
+    }
+
+    char canonical[64] = "-";
+    if (status == CFX_STATUS_OK && config) {
+        cfx_buffer_t *buffer = NULL;
+        if (cfx_config_encode_to_buffer(config, &buffer, NULL) == CFX_STATUS_OK) {
+            const uint8_t *encoded = NULL;
+            uint64_t encoded_size = 0;
+            if (cfx_buffer_data(buffer, &encoded, &encoded_size) == CFX_STATUS_OK) {
+                record_digest_field(canonical, sizeof(canonical), 1, encoded_size,
+                                    record_digest_bytes(encoded, encoded_size));
+            }
+        }
+        if (buffer) cfx_buffer_release(buffer);
+    }
+
+    char lossless[64] = "-";
+    char post_edit[32] = "-";
+    cfx_syntax_document_t *syntax = NULL;
+    cfx_status_t syntax_status = cfx_parse_syntax_bytes(
+        instance, mode_for(language), (const uint8_t *)input, input_size,
+        options, &syntax, NULL);
+    if (syntax_status == CFX_STATUS_OK && syntax) {
+        uint64_t rendered_size = 0;
+        uint64_t rendered_digest = 0;
+        if (record_render(syntax, &rendered_size, &rendered_digest)) {
+            record_digest_field(lossless, sizeof(lossless), 1, rendered_size,
+                                rendered_digest);
+        }
+        if (exists(changes) && apply_changes(instance, syntax, changes) &&
+            record_render(syntax, &rendered_size, &rendered_digest)) {
+            (void)snprintf(post_edit, sizeof(post_edit), "%016" PRIx64, rendered_digest);
+        }
+    }
+    if (syntax) cfx_syntax_document_release(syntax);
+
+    char record[4096];
+    (void)snprintf(record, sizeof(record),
+                   "case=%s/%s\tstatus=%s\tcategory=%s\tmessage=%s\tposition=%s"
+                   "\tfirst=%s\tcanonical=%s\tlossless=%s\tpost-edit=%s",
+                   category, name, status == CFX_STATUS_OK ? "ok" : "error",
+                   category_text, message, position, first, canonical,
+                   lossless, post_edit);
+    record_list_add(records, record);
+
+    if (config) cfx_config_release(config);
+    if (error) cfx_error_release(error);
+    cfx_parse_options_release(options);
+    free(input);
+}
+
 int main(void) {
     cfx_instance_t *instance = NULL;
     assert(cfx_instance_create(CFX_ABI_VERSION, NULL, NULL, NULL, &instance, NULL) == CFX_STATUS_OK);
     int failures = 0;
+    const char *dump_path = getenv("CFX_SPEC_DUMP");
+    FILE *dump = NULL;
+    record_list records;
+    memset(&records, 0, sizeof(records));
+    if (dump_path && *dump_path) {
+        dump = fopen(dump_path, "wb");
+        if (!dump) {
+            fprintf(stderr, "CFX_DISCOVERY failed: cannot open %s\n", dump_path);
+            cfx_instance_release(instance);
+            return 1;
+        }
+    }
     FILE *manifest = fopen(CFX_SPEC_FIXTURE_MANIFEST, "rb");
     if (!manifest) {
         fprintf(stderr, "CFX_DISCOVERY failed: cannot open fixture manifest %s\n",
                 CFX_SPEC_FIXTURE_MANIFEST);
+        if (dump) fclose(dump);
         cfx_instance_release(instance);
         return 1;
     }
@@ -381,6 +666,7 @@ int main(void) {
         char case_id[512];
         (void)snprintf(case_id, sizeof(case_id), "%s/%s/%s", language, category, name);
         int okay = run_fixture(instance, language, category, name);
+        if (dump) record_fixture(instance, language, category, name, &records);
         printf("CFX_CASE %s %s\n", case_id, okay ? "passed" : "failed");
         fflush(stdout);
         if (!okay) {
@@ -393,6 +679,10 @@ int main(void) {
         failures += 1;
     }
     fclose(manifest);
+    if (dump) {
+        record_list_write(&records, dump);
+        fclose(dump);
+    }
     assert(cfx_instance_release(instance) == CFX_STATUS_OK);
     return failures ? 1 : 0;
 }

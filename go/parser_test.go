@@ -70,6 +70,65 @@ func TestParseIniValues(t *testing.T) {
 	}
 }
 
+func TestStatementBoundsSearchNearbyTokens(t *testing.T) {
+	source := []byte("first = 1\r\n/* lead */ \tsecond = 2\n")
+	parser := &cfxParser{
+		d:      &SyntaxDocument{source: source},
+		tokens: lexCFX(source, ""),
+	}
+	var firstStart, firstEnd, secondStart int
+	for _, token := range parser.tokens {
+		switch token.Text {
+		case "first":
+			firstStart, firstEnd = token.Start, token.End
+		case "second":
+			secondStart = token.Start
+		}
+	}
+	wantStatementEnd := strings.Index(string(source), "\r\n") + 2
+	if got := parser.statementEnd(firstStart, firstEnd); got != wantStatementEnd {
+		t.Fatalf("statementEnd = %d, want %d", got, wantStatementEnd)
+	}
+	if got := parser.removalStart(secondStart); got != secondStart {
+		t.Fatalf("removalStart = %d, want %d", got, secondStart)
+	}
+}
+
+func TestSemanticParseSkipsTriviaNodesButLosslessRetainsThem(t *testing.T) {
+	source := []byte("a /* path */ = { x = 1 /* value */ }\n")
+	countTrivia := func(node *nodeData) int {
+		count := 0
+		var visit func(*nodeData)
+		visit = func(current *nodeData) {
+			if current.kind == SyntaxNodeTrivia || current.kind == SyntaxNodeComment {
+				count++
+			}
+			for _, child := range current.children {
+				visit(child)
+			}
+		}
+		visit(node)
+		return count
+	}
+	for _, lossless := range []bool{false, true} {
+		doc, err := parseSource(source, "", Options{Mode: ModeCfx}, lossless)
+		if err != nil {
+			t.Fatalf("parseSource(lossless=%v): %v", lossless, err)
+		}
+		assignment := doc.state.assignments[pathKey([]string{"a"})]
+		if assignment == nil {
+			t.Fatal("assignment node is missing")
+		}
+		got := countTrivia(assignment)
+		if lossless && got == 0 {
+			t.Fatal("lossless parse did not retain trivia nodes")
+		}
+		if !lossless && got != 0 {
+			t.Fatalf("semantic parse retained %d trivia nodes", got)
+		}
+	}
+}
+
 func TestParseCfxTypedValues(t *testing.T) {
 	doc := mustParseSyntax(t, `name = "demo"
 count = -42

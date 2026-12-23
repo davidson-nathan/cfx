@@ -2,6 +2,7 @@ package cfx
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -25,6 +26,56 @@ func TestReplaceInsertAndRemoveAssignment(t *testing.T) {
 	}
 	if got := doc.String(); got != "# keep\na = 1 # inline\n\n[server]\n  port = 42\n" {
 		t.Fatalf("remove output: %q", got)
+	}
+}
+
+func TestEditSequenceIsAtomicAndRenderedOutputReparses(t *testing.T) {
+	const source = "# retained\nname = \"old\"\ncount: int = 1\n"
+	doc := mustParseSyntax(t, source, ModeCfx)
+	edits := []func() error{
+		func() error { return doc.ReplaceScalar("name", String{S: "new"}) },
+		func() error { return doc.InsertAssignment("enabled", Bool{B: true}) },
+		func() error { return doc.SetAssertion("enabled", "bool") },
+		func() error { return doc.RemoveAssignment("count") },
+	}
+	for index, edit := range edits {
+		if err := edit(); err != nil {
+			t.Fatalf("edit %d failed: %v", index+1, err)
+		}
+	}
+	if doc.revision != uint64(len(edits)) {
+		t.Fatalf("revision after edits = %d, want %d", doc.revision, len(edits))
+	}
+
+	beforeSource := doc.Source()
+	beforeValues := doc.Values()
+	beforeRevision := doc.revision
+	if err := doc.ReplaceScalar("enabled", String{S: "invalid"}); err == nil {
+		t.Fatal("edit violating the bool assertion succeeded")
+	}
+	if !reflect.DeepEqual(doc.Source(), beforeSource) {
+		t.Fatal("failed edit changed source")
+	}
+	if !reflect.DeepEqual(doc.Values(), beforeValues) {
+		t.Fatal("failed edit changed semantic values")
+	}
+	if doc.revision != beforeRevision {
+		t.Fatalf("failed edit changed revision from %d to %d", beforeRevision, doc.revision)
+	}
+
+	rendered, err := doc.Render()
+	if err != nil {
+		t.Fatal(err)
+	}
+	reparsed, err := ParseSyntaxBytes(rendered, Options{Mode: ModeCfx})
+	if err != nil {
+		t.Fatalf("reparse rendered edits: %v", err)
+	}
+	if reparsed.String() != string(rendered) {
+		t.Fatal("reparsed document did not retain the rendered source")
+	}
+	if !reflect.DeepEqual(reparsed.Values(), beforeValues) {
+		t.Fatal("reparsed values differ from the edited document")
 	}
 }
 

@@ -45,6 +45,8 @@ func main() {
 `ParseBytes` takes an explicit format. `GetInt` reports success through its
 second return value. The program prints an error and exits if either step fails.
 
+See the [runnable example](../go/examples/main.go) and its [expected stdout](../tests/fixtures/examples/go/basic.stdout).
+
 ## Read a configuration file
 
 The file-loading example uses a file named `settings.cfx` with this content.

@@ -175,6 +175,18 @@ result<void> validate_source(std::string_view source, const limits& lim) {
 
 std::string path_key(const std::vector<std::string>& path) {
   std::string result;
+  std::size_t size = path.size();
+  bool can_reserve = size <= result.max_size();
+  if (can_reserve) {
+    for (const auto& component : path) {
+      if (component.size() > result.max_size() - size) {
+        can_reserve = false;
+        break;
+      }
+      size += component.size();
+    }
+  }
+  if (can_reserve) result.reserve(size);
   for (const auto& component : path) {
     result.append(component);
     result.push_back('\0');
@@ -207,6 +219,18 @@ bool is_index_path_part(std::string_view part) noexcept {
 
 std::string dotted_path(const std::vector<std::string>& path) {
   std::string result;
+  std::size_t size = 0;
+  bool can_reserve = true;
+  for (const auto& component : path) {
+    if (component.size() > result.max_size() - size) {
+      can_reserve = false;
+      break;
+    }
+    size += component.size();
+  }
+  if (can_reserve && path.size() <= result.max_size() - size) {
+    result.reserve(size + path.size());
+  }
   for (const auto& component : path) {
     std::size_t index{};
     if (parse_index_path_part(component, index)) {

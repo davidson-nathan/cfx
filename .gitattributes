@@ -7,3 +7,6 @@ tests/fixtures/format/** -text
 
 # CLI regression fixtures include byte-exact expected output.
 cmd/cfx/tests/fixtures/regression/** -text
+
+# Example stdout fixtures use LF on every platform.
+tests/fixtures/examples/** -text

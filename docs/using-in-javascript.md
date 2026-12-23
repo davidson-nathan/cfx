@@ -45,6 +45,17 @@ npx tsc app.mts --strict --module NodeNext --target ES2022 --outDir dist
 node dist/app.mjs
 ```
 
+### TypeScript declarations
+
+`@nathansan/cfx` includes TypeScript declarations, so there is no separate
+TypeScript package. The declarations describe the same runtime objects:
+`parseBytes`, the document classes, the error classes, `Limits`, and the
+`CfxValue` discriminated union. One package and one native module serve both
+languages, so values, documents, and errors keep a single class identity. Use
+the `kind` checks to narrow a `CfxValue`, and import types that exist only at
+compile time with the `type` modifier, as in `import { type Limits } from
+"@nathansan/cfx"`.
+
 ## Parse configuration from memory
 
 `parseBytes` parses a document and returns a `Config` that owns a private
@@ -71,6 +82,8 @@ string or an array of decoded key components. Arrays use decimal indices.
 CFX `integer` values use `bigint`, preserving the full signed 64-bit range.
 `float` values expose the finite `value` and the exact IEEE-754 `floatBits`
 bigint, so `-0.0` and `+0.0` remain distinct.
+
+See the [runnable example](../bindings/javascript/examples) and its [expected stdout](../tests/fixtures/examples/javascript/basic.stdout).
 
 ## Read a configuration file
 
@@ -135,9 +148,10 @@ numbers. Omitted dimensions keep the C ABI defaults; an explicit `0n` enforces a
 zero cap.
 
 ```js
-import { Limits, Mode, parseBytes } from "@nathansan/cfx";
+import { type Limits, Mode, parseBytes } from "@nathansan/cfx";
 
-const config = parseBytes("port = 8080\n", Mode.CONF, { inputBytes: 64n });
+const limits: Limits = { inputBytes: 64n };
+const config = parseBytes("port = 8080\n", Mode.CONF, limits);
 try {
   console.log(config.encode());
 } finally {

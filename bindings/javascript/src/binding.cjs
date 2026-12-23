@@ -33,7 +33,8 @@ function loadAddon() {
   if (!found) {
     throw new CfxAddonLoadError(
       `CFX native addon unavailable for ${process.platform}-${process.arch}. ` +
-        "Expected Linux x64 (glibc), macOS arm64 or Windows x64. " +
+        "Expected one of the shipped native targets: linux-x64, linux-arm64, " +
+        "darwin-x64, darwin-arm64, win32-x64. " +
         "For a custom build, set CFX_NODE_ADDON_PATH to a compatible addon.",
       { status: Status.IO_FAILURE, category: ErrorCategory.IO_FAILURE },
     );

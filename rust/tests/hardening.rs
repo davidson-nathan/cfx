@@ -183,6 +183,18 @@ fn duplicate_errors_resolve_both_source_positions_after_accounting() {
 }
 
 #[test]
+fn position_lookup_preserves_ascii_unicode_bom_and_crlf_columns() {
+    let source = "\u{feff}name = \"é\"\r\nvalue = 1\n".as_bytes();
+    assert_eq!(cfx::position_at(source, 3), cfx::Position::new(3, 1, 1));
+    assert_eq!(cfx::position_at(source, 10), cfx::Position::new(10, 1, 8));
+    assert_eq!(cfx::position_at(source, 15), cfx::Position::new(15, 1, 12));
+    assert_eq!(
+        cfx::position_at(source, source.len()),
+        cfx::Position::new(source.len(), 3, 1)
+    );
+}
+
+#[test]
 fn cfx_rejects_invalid_numbers_and_non_inline_assignment_trivia() {
     let invalid_number = cfx::parse_cfx(b"value = 1.e10\n").unwrap_err();
     assert_eq!(invalid_number.kind(), ErrorKind::InvalidNumber);

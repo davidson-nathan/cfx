@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 const CATEGORIES: [&str; 5] = ["valid", "invalid", "canonical", "lossless", "limits"];
 const ARTIFACTS: [(&str, ArtifactKind); 5] = [
@@ -86,6 +87,10 @@ fn languages() -> [Language; 3] {
 fn run_language(language: Language) {
     let root = fixture_root().join(language.name);
     let cases = discover_language(&root, language).unwrap();
+    let dump_path = std::env::var_os("CFX_SPEC_DUMP").map(PathBuf::from);
+    let records = dump_path
+        .as_ref()
+        .map(|_| behavior_records(language, &cases));
     let mut failures = 0usize;
     for (id, case) in cases {
         let case_id = format!("{}/{}", language.name, id);
@@ -101,6 +106,9 @@ fn run_language(language: Language) {
                 failures += 1;
             }
         }
+    }
+    if let (Some(path), Some(records)) = (dump_path, records) {
+        record_dump(&path, records);
     }
     assert_eq!(
         failures, 0,
@@ -441,10 +449,7 @@ fn parse_expected_values(text: &str) -> Result<Config, String> {
     for (path, assertion) in expected_assertions {
         let assertion_path = expected_assertion_path(&root, &path)
             .ok_or_else(|| format!("assertion path {:?} has no expected value", path))?;
-        if assertions
-            .insert(assertion_path, assertion)
-            .is_some()
-        {
+        if assertions.insert(assertion_path, assertion).is_some() {
             return Err(format!("duplicate assertion path {:?}", path));
         }
     }
@@ -972,9 +977,13 @@ fn apply_change(document: &mut Config, change: Change) -> cfx::Result<()> {
         Change::CreateTable(path) => document.create_section_path(&path),
         Change::RemoveTable(path) => document.remove_section_path(&path),
         Change::AppendArray(path, value) => document.append_array_element_path(&path, value),
-        Change::AppendArrayEntry(path, value) => document.append_array_table_entry_path(&path, value),
+        Change::AppendArrayEntry(path, value) => {
+            document.append_array_table_entry_path(&path, value)
+        }
         Change::RemoveArrayElement(path, index) => document.remove_array_element_path(&path, index),
-        Change::RemoveArrayEntry(path, index) => document.remove_array_table_entry_path(&path, index),
+        Change::RemoveArrayEntry(path, index) => {
+            document.remove_array_table_entry_path(&path, index)
+        }
         Change::SetAssertion(path, assertion) => document.set_assertion_path(&path, &assertion),
         Change::RemoveAssertion(path) => document.remove_assertion_path(&path),
     }
@@ -991,4 +1000,185 @@ fn invalid_fixture(path: &Path, message: impl Into<String>) -> io::Error {
         io::ErrorKind::InvalidData,
         format!("{}: {}", path.display(), message.into()),
     )
+}
+
+// Behavior records ---------------------------------------------------------
+//
+// One record is written per fixture case when CFX_SPEC_DUMP names a file. A
+// record is one tab-separated line of key=value fields in this fixed order:
+//
+//   case        <category>/<stem> fixture-relative case identifier
+//   status      ok or error
+//   category    structured error category, or -
+//   message     escaped diagnostic message, or -
+//   position    offset:line:column of the error, or -
+//   first       offset:line:column of the first declaration, or -
+//   canonical   byteLength:FNV-1a-64 of the canonical encoding, or -
+//   lossless    byteLength:FNV-1a-64 of the unedited lossless render, or -
+//   post-edit   16-hex-digit FNV-1a-64 of the render after the case's
+//               configuration changes, or - when the case has no changes
+//
+// Digests use the 64-bit FNV-1a offset basis 14695981039346656037 and prime
+// 1099511628211, printed as 16 lowercase hexadecimal digits. Backslash, tab,
+// line feed, carriage return, and other control bytes in a message are escaped
+// so a record stays one line. A value that could not be produced is recorded
+// as error:<category> instead of a digest.
+
+struct DumpBuffer {
+    path: PathBuf,
+    records: Vec<String>,
+    remaining: usize,
+}
+
+static DUMP_BUFFER: Mutex<Option<DumpBuffer>> = Mutex::new(None);
+
+fn record_dump(path: &Path, records: Vec<String>) {
+    let mut guard = DUMP_BUFFER.lock().unwrap();
+    if guard.is_none() {
+        *guard = Some(DumpBuffer {
+            path: path.to_path_buf(),
+            records: Vec::new(),
+            remaining: 3,
+        });
+    }
+    let buffer = guard.as_mut().unwrap();
+    buffer.records.extend(records);
+    buffer.remaining -= 1;
+    if buffer.remaining != 0 {
+        return;
+    }
+    let buffer = guard.take().unwrap();
+    let mut records = buffer.records;
+    records.sort();
+    let mut content = records.join("\n");
+    if !content.is_empty() {
+        content.push('\n');
+    }
+    fs::write(buffer.path, content).expect("write behavior dump");
+}
+
+fn behavior_records(language: Language, cases: &[(String, FixtureCase)]) -> Vec<String> {
+    cases
+        .iter()
+        .map(|(id, case)| behavior_record(language, id, case))
+        .collect()
+}
+
+fn behavior_record(language: Language, id: &str, case: &FixtureCase) -> String {
+    let source_path = case.source.as_ref().expect("validated source");
+    let source = fs::read(source_path).unwrap_or_else(|error| panic!("{id}: read source: {error}"));
+    let mut options = Options {
+        mode: language.mode,
+        ..Options::default()
+    };
+    if let Some(path) = &case.limits {
+        options = parse_limits(&read_utf8(path).unwrap(), language.mode)
+            .unwrap_or_else(|error| panic!("{id}: parse limits: {error}"));
+    }
+    let mut status = "ok".to_owned();
+    let mut category = "-".to_owned();
+    let mut message = String::new();
+    let mut position = "-".to_owned();
+    let mut first = "-".to_owned();
+    let mut canonical = "-".to_owned();
+    let mut lossless = "-".to_owned();
+    let mut post_edit = "-".to_owned();
+    match cfx::SyntaxDocument::with_options(&source, None, &options) {
+        Err(error) => {
+            status = "error".to_owned();
+            category = error.kind().as_str().to_owned();
+            message = error.message.clone();
+            position = behavior_position(error.position());
+            first = behavior_position(error.first_position());
+        }
+        Ok(document) => {
+            canonical = behavior_output(document.encode());
+            lossless = behavior_output(document.render());
+            if case.changes.is_some() {
+                post_edit = behavior_post_edit(&document, case);
+            }
+        }
+    }
+    let fields = [
+        format!("case={id}"),
+        format!("status={status}"),
+        format!("category={category}"),
+        format!("message={}", behavior_field(&message)),
+        format!("position={position}"),
+        format!("first={first}"),
+        format!("canonical={canonical}"),
+        format!("lossless={lossless}"),
+        format!("post-edit={post_edit}"),
+    ];
+    fields.join("\t")
+}
+
+fn behavior_post_edit(document: &cfx::SyntaxDocument, case: &FixtureCase) -> String {
+    let mut values = document.copy_values();
+    let text = match read_utf8(case.changes.as_ref().unwrap()) {
+        Ok(text) => text,
+        Err(_) => return "error:unknown".to_owned(),
+    };
+    let changes = match parse_changes(&text) {
+        Ok(changes) => changes,
+        Err(_) => return "error:unknown".to_owned(),
+    };
+    for change in changes {
+        if let Err(error) = apply_change(&mut values, change) {
+            return behavior_failure(&error);
+        }
+    }
+    match values.render() {
+        Ok(rendered) => format!("{:016x}", fnv1a64(&rendered)),
+        Err(error) => behavior_failure(&error),
+    }
+}
+
+fn behavior_position(position: Option<Position>) -> String {
+    match position {
+        Some(position) => format!("{}:{}:{}", position.offset, position.line, position.column),
+        None => "-".to_owned(),
+    }
+}
+
+fn behavior_digest(data: &[u8]) -> String {
+    format!("{}:{:016x}", data.len(), fnv1a64(data))
+}
+
+fn behavior_output(output: cfx::Result<Vec<u8>>) -> String {
+    match output {
+        Ok(data) => behavior_digest(&data),
+        Err(error) => behavior_failure(&error),
+    }
+}
+
+fn behavior_failure(error: &Error) -> String {
+    format!("error:{}", error.kind().as_str())
+}
+
+fn behavior_field(value: &str) -> String {
+    if value.is_empty() {
+        return "-".to_owned();
+    }
+    let mut escaped = Vec::with_capacity(value.len());
+    for byte in value.bytes() {
+        match byte {
+            b'\\' => escaped.extend_from_slice(b"\\\\"),
+            b'\t' => escaped.extend_from_slice(b"\\t"),
+            b'\n' => escaped.extend_from_slice(b"\\n"),
+            b'\r' => escaped.extend_from_slice(b"\\r"),
+            byte if byte < 0x20 => escaped.extend_from_slice(format!("\\x{byte:02x}").as_bytes()),
+            byte => escaped.push(byte),
+        }
+    }
+    String::from_utf8(escaped).expect("escaped message is UTF-8")
+}
+
+fn fnv1a64(data: &[u8]) -> u64 {
+    let mut hash = 14695981039346656037u64;
+    for byte in data {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(1099511628211);
+    }
+    hash
 }

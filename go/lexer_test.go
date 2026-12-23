@@ -185,6 +185,18 @@ func TestLexValidationHelpers(t *testing.T) {
 	}
 }
 
+func TestValidateUTF8InvalidPositionWithBOMCRLFAndUnicode(t *testing.T) {
+	source := append([]byte{0xef, 0xbb, 0xbf}, []byte("a\r\né")...)
+	source = append(source, 0xff)
+
+	err := validateUTF8(source, "test.cfx")
+	structured := requireErrorCategory(t, err, ErrorCategoryInvalidUTF8)
+	if structured.Offset != 8 || structured.Line != 2 || structured.Column != 2 {
+		t.Fatalf("invalid UTF-8 position = %d:%d:%d, want 8:2:2",
+			structured.Offset, structured.Line, structured.Column)
+	}
+}
+
 func syntaxTokenKindsEqual(a, b []SyntaxTokenKind) bool {
 	if len(a) != len(b) {
 		return false

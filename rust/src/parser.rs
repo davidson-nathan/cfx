@@ -209,7 +209,10 @@ pub(crate) fn next_char(source: &[u8], offset: usize) -> Option<(char, usize)> {
         0xf0..=0xf4 => 4,
         _ => return None,
     };
-    let character = std::str::from_utf8(tail.get(..width)?).ok()?.chars().next()?;
+    let character = std::str::from_utf8(tail.get(..width)?)
+        .ok()?
+        .chars()
+        .next()?;
     Some((character, width))
 }
 

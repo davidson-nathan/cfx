@@ -19,6 +19,7 @@ set(CMAKE_C_STANDARD 17)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 option(CFX_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(CFX_BUILD_BENCHMARKS "Build the C benchmark harness" OFF)
 
 add_library(cfx src/cfx.c)
 add_library(cfx::c ALIAS cfx)
@@ -86,6 +87,14 @@ cfx_install_pkg_config(
 
 include(CTest)
 if(BUILD_TESTING)
+  add_executable(cfx_c_example examples/main.c)
+  target_link_libraries(cfx_c_example PRIVATE cfx::c)
+  target_compile_definitions(cfx_c_example PRIVATE "CFX_EXPECT_VERSION=\"${CFX_VERSION}\"")
+  add_test(NAME cfx_c_example_output COMMAND ${CMAKE_COMMAND}
+    "-DEXAMPLE=$<TARGET_FILE:cfx_c_example>"
+    "-DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/examples/c/basic.stdout"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/../cmake/CFXCheckExampleOutput.cmake")
+
   set(cfx_spec_manifest "${CMAKE_CURRENT_BINARY_DIR}/spec-fixtures.txt")
   file(WRITE "${cfx_spec_manifest}" "")
   foreach(language IN ITEMS conf ini cfx)
@@ -157,6 +166,37 @@ if(BUILD_TESTING)
   )
   add_test(NAME cfx_spec_tests COMMAND cfx_spec_tests)
 
+  # The shared fuzz corpus is replayed from a manifest so the C test does not
+  # depend on a platform directory API. Every regular file is listed; the test
+  # selects the grammar from the extension with CFX as the default.
+  set(cfx_fuzz_dir "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/fuzz")
+  if(NOT IS_DIRECTORY "${cfx_fuzz_dir}")
+    message(FATAL_ERROR "Missing fuzz seed directory: ${cfx_fuzz_dir}")
+  endif()
+  get_filename_component(cfx_fuzz_dir "${cfx_fuzz_dir}" REALPATH)
+  file(GLOB_RECURSE cfx_fuzz_seed_files CONFIGURE_DEPENDS LIST_DIRECTORIES false
+    "${cfx_fuzz_dir}/*")
+  if(NOT cfx_fuzz_seed_files)
+    message(FATAL_ERROR "No fuzz seed files in ${cfx_fuzz_dir}")
+  endif()
+  list(SORT cfx_fuzz_seed_files)
+  set(cfx_fuzz_manifest "${CMAKE_CURRENT_BINARY_DIR}/fuzz-seeds.txt")
+  file(WRITE "${cfx_fuzz_manifest}" "")
+  foreach(seed IN LISTS cfx_fuzz_seed_files)
+    file(RELATIVE_PATH seed_relative "${cfx_fuzz_dir}" "${seed}")
+    string(REPLACE "\\" "/" seed_relative "${seed_relative}")
+    file(APPEND "${cfx_fuzz_manifest}" "${seed_relative}\n")
+  endforeach()
+
+  add_executable(cfx_fuzz_seeds tests/fuzz_seed_test.c)
+  target_link_libraries(cfx_fuzz_seeds PRIVATE cfx)
+  target_include_directories(cfx_fuzz_seeds PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../abi)
+  target_compile_definitions(cfx_fuzz_seeds PRIVATE
+    CFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/.."
+    CFX_FUZZ_SEED_MANIFEST="${cfx_fuzz_manifest}"
+  )
+  add_test(NAME cfx_fuzz_seeds COMMAND cfx_fuzz_seeds)
+
   add_executable(cfx_abi_header_test ../abi/tests/header_test.c)
   target_link_libraries(cfx_abi_header_test PRIVATE cfx)
   target_include_directories(cfx_abi_header_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../abi)
@@ -169,7 +209,17 @@ if(BUILD_TESTING)
 
   foreach(test_target IN ITEMS
       cfx_abi_misuse_test cfx_api_test cfx_file_test cfx_numeric_test
-      cfx_alloc_failure_test cfx_spec_tests cfx_abi_header_test cfx_abi_exports_test)
+      cfx_alloc_failure_test cfx_spec_tests cfx_fuzz_seeds cfx_abi_header_test
+      cfx_abi_exports_test)
     cfx_enable_test_assertions(${test_target})
   endforeach()
+endif()
+
+if(CFX_BUILD_BENCHMARKS)
+  add_executable(cfx_bench benchmarks/bench.c)
+  target_link_libraries(cfx_bench PRIVATE cfx)
+  target_include_directories(cfx_bench PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../abi)
+  if(UNIX)
+    target_link_libraries(cfx_bench PRIVATE m)
+  endif()
 endif()

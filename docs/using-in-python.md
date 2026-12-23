@@ -49,6 +49,8 @@ Use `Mode.CONF`, `Mode.INI`, or `Mode.CFX` for in-memory parsing. `Mode.AUTO` is
 valid only for file parsing. Lookup paths accept a `/`-separated string or a
 sequence of decoded key components. Arrays use decimal indices.
 
+See the [runnable example](../bindings/python/examples/basic.py) and its [expected stdout](../tests/fixtures/examples/python/basic.stdout).
+
 ## Read a configuration file
 
 `parse_file` and `parse_syntax_file` accept `Mode.AUTO` (the default) and select

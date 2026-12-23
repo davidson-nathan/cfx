@@ -279,7 +279,7 @@ func parseSourceReader(r io.Reader, opts Options, lossless bool) (*SyntaxDocumen
 	if exceeded {
 		return nil, inputBytesLimitError(data, "", lim.inputBytes)
 	}
-	return parseSource(data, "", opts, lossless)
+	return parseSourceWithOwnership(data, "", opts, lossless, true)
 }
 
 // ParseSyntaxFile parses path. ModeAuto is resolved from the final extension
@@ -313,14 +313,22 @@ func parseSourceFile(path string, opts Options, lossless bool) (*SyntaxDocument,
 	if exceeded {
 		return nil, inputBytesLimitError(data, path, lim.inputBytes)
 	}
-	return parseSource(data, path, opts, lossless)
+	return parseSourceWithOwnership(data, path, opts, lossless, true)
 }
 
 func parseSyntax(data []byte, filename string, opts Options) (*SyntaxDocument, error) {
 	return parseSource(data, filename, opts, true)
 }
 
+func parseSyntaxOwned(data []byte, filename string, opts Options) (*SyntaxDocument, error) {
+	return parseSourceWithOwnership(data, filename, opts, true, true)
+}
+
 func parseSource(data []byte, filename string, opts Options, lossless bool) (*SyntaxDocument, error) {
+	return parseSourceWithOwnership(data, filename, opts, lossless, false)
+}
+
+func parseSourceWithOwnership(data []byte, filename string, opts Options, lossless, owned bool) (*SyntaxDocument, error) {
 	mode := opts.Mode
 	if err := validateConcreteMode(mode); err != nil {
 		return nil, err
@@ -339,7 +347,7 @@ func parseSource(data []byte, filename string, opts Options, lossless bool) (*Sy
 			Offset: pos.Offset, OffsetValid: true, Line: pos.Line, Column: pos.Column,
 			Position: &pos, Message: fmt.Sprintf("input exceeds limit of %d bytes", lim.inputBytes)}
 	}
-	if lossless {
+	if lossless && !owned {
 		data = append([]byte(nil), data...)
 	}
 	if err := validateUTF8(data, filename); err != nil {
@@ -366,7 +374,6 @@ func parseSource(data []byte, filename string, opts Options, lossless bool) (*Sy
 		if err := d.checkRetainedCommentLimit(); err != nil {
 			return nil, err
 		}
-		d.semantic = cloneConfig(d.semantic)
 	}
 	return d, nil
 }

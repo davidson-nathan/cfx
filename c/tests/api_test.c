@@ -1,4 +1,6 @@
 #include <assert.h>
+#include <inttypes.h>
+#include <stdio.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -25,6 +27,177 @@ static void check_output(cfx_buffer_t *buffer, const char *expected) {
     assert(cfx_buffer_data(buffer, &data, &size) == CFX_STATUS_OK);
     assert(size == strlen(expected) && memcmp(data, expected, (size_t)size) == 0);
     assert(cfx_buffer_release(buffer) == CFX_STATUS_OK);
+}
+
+static void check_identical_scalar_edit(cfx_instance_t *instance) {
+    const uint8_t source[] = "same = 7\n";
+    cfx_syntax_document_t *document = NULL;
+    assert(cfx_parse_syntax_bytes(instance, CFX_MODE_CFX, source, sizeof(source) - 1,
+                                  NULL, &document, NULL) == CFX_STATUS_OK);
+    const uint8_t *parts[] = {(const uint8_t *)"same"};
+    const uint64_t sizes[] = {4};
+    cfx_path_t *same = path(instance, parts, sizes, 1);
+    cfx_value_t *before = NULL;
+    assert(cfx_syntax_document_lookup(document, same, &before, NULL) == CFX_STATUS_OK);
+    cfx_value_builder_t *builder = NULL;
+    assert(cfx_value_builder_create(instance, CFX_VALUE_KIND_INTEGER, &builder, NULL) ==
+           CFX_STATUS_OK);
+    assert(cfx_value_builder_set_integer(builder, 7, NULL) == CFX_STATUS_OK);
+    uint64_t revision = UINT64_MAX;
+    assert(cfx_syntax_document_revision(document, &revision) == CFX_STATUS_OK && revision == 0);
+    assert(cfx_syntax_document_replace_scalar(document, same, builder, revision, NULL) ==
+           CFX_STATUS_OK);
+    assert(cfx_syntax_document_revision(document, &revision) == CFX_STATUS_OK && revision == 0);
+    int64_t integer = 0;
+    assert(cfx_value_get_integer(before, &integer) == CFX_STATUS_OK && integer == 7);
+    assert(cfx_value_builder_release(builder) == CFX_STATUS_OK);
+    assert(cfx_path_release(same) == CFX_STATUS_OK);
+    assert(cfx_syntax_document_release(document) == CFX_STATUS_OK);
+}
+
+static void check_edit_sequence_transaction(cfx_instance_t *instance) {
+    const uint8_t source[] = "first = 1\nsecond = \"old\"\nremove = 3\n";
+    cfx_syntax_document_t *document = NULL;
+    assert(cfx_parse_syntax_bytes(instance, CFX_MODE_CFX, source, sizeof(source) - 1,
+                                  NULL, &document, NULL) == CFX_STATUS_OK);
+    const uint8_t *first_parts[] = {(const uint8_t *)"first"};
+    const uint8_t *second_parts[] = {(const uint8_t *)"second"};
+    const uint8_t *remove_parts[] = {(const uint8_t *)"remove"};
+    const uint8_t *added_parts[] = {(const uint8_t *)"added"};
+    const uint64_t first_sizes[] = {5};
+    const uint64_t second_sizes[] = {6};
+    const uint64_t remove_sizes[] = {6};
+    const uint64_t added_sizes[] = {5};
+    cfx_path_t *first = path(instance, first_parts, first_sizes, 1);
+    cfx_path_t *second = path(instance, second_parts, second_sizes, 1);
+    cfx_path_t *remove = path(instance, remove_parts, remove_sizes, 1);
+    cfx_path_t *added = path(instance, added_parts, added_sizes, 1);
+    cfx_value_builder_t *integer_builder = NULL;
+    cfx_value_builder_t *string_builder = NULL;
+    cfx_value_builder_t *boolean_builder = NULL;
+    assert(cfx_value_builder_create(instance, CFX_VALUE_KIND_INTEGER,
+                                    &integer_builder, NULL) == CFX_STATUS_OK);
+    assert(cfx_value_builder_set_integer(integer_builder, 10, NULL) == CFX_STATUS_OK);
+    assert(cfx_value_builder_create(instance, CFX_VALUE_KIND_STRING,
+                                    &string_builder, NULL) == CFX_STATUS_OK);
+    assert(cfx_value_builder_set_string(string_builder, (const uint8_t *)"new", 3, NULL) ==
+           CFX_STATUS_OK);
+    assert(cfx_value_builder_create(instance, CFX_VALUE_KIND_BOOLEAN,
+                                    &boolean_builder, NULL) == CFX_STATUS_OK);
+    assert(cfx_value_builder_set_boolean(boolean_builder, 1, NULL) == CFX_STATUS_OK);
+
+    uint64_t revision = 0;
+    assert(cfx_syntax_document_replace_scalar(document, first, integer_builder, revision++, NULL) ==
+           CFX_STATUS_OK);
+    assert(cfx_syntax_document_insert_assignment(document, added, boolean_builder, revision++, NULL) ==
+           CFX_STATUS_OK);
+    assert(cfx_syntax_document_replace_scalar(document, second, string_builder, revision++, NULL) ==
+           CFX_STATUS_OK);
+    assert(cfx_syntax_document_remove_assignment(document, remove, revision++, NULL) ==
+           CFX_STATUS_OK);
+
+    cfx_buffer_t *before_failure = NULL;
+    assert(cfx_syntax_document_render_to_buffer(document, &before_failure, NULL) == CFX_STATUS_OK);
+    const uint8_t *before_failure_data = NULL;
+    uint64_t before_failure_size = 0;
+    assert(cfx_buffer_data(before_failure, &before_failure_data, &before_failure_size) ==
+           CFX_STATUS_OK);
+    cfx_value_t *retained = NULL;
+    assert(cfx_syntax_document_lookup(document, first, &retained, NULL) == CFX_STATUS_OK);
+    cfx_path_t *duplicate = path(instance, added_parts, added_sizes, 1);
+    assert(cfx_syntax_document_insert_assignment(document, duplicate, boolean_builder, revision,
+                                                  NULL) == CFX_STATUS_INVALID_ARGUMENT);
+    assert(cfx_syntax_document_revision(document, &revision) == CFX_STATUS_OK && revision == 4);
+    int64_t integer = 0;
+    assert(cfx_value_get_integer(retained, &integer) == CFX_STATUS_OK && integer == 10);
+
+    cfx_buffer_t *rendered = NULL;
+    assert(cfx_syntax_document_render_to_buffer(document, &rendered, NULL) == CFX_STATUS_OK);
+    const uint8_t *rendered_data = NULL;
+    uint64_t rendered_size = 0;
+    assert(cfx_buffer_data(rendered, &rendered_data, &rendered_size) == CFX_STATUS_OK);
+    const char expected[] = "first = 10\nsecond = \"new\"\nadded = true\n";
+    assert(rendered_size == sizeof(expected) - 1 &&
+           !memcmp(rendered_data, expected, sizeof(expected) - 1));
+    assert(rendered_size == before_failure_size &&
+           !memcmp(rendered_data, before_failure_data, (size_t)rendered_size));
+
+    cfx_syntax_document_t *reparsed = NULL;
+    assert(cfx_parse_syntax_bytes(instance, CFX_MODE_CFX, rendered_data, rendered_size,
+                                  NULL, &reparsed, NULL) == CFX_STATUS_OK);
+    cfx_value_t *reparsed_first = NULL;
+    assert(cfx_syntax_document_lookup(reparsed, first, &reparsed_first, NULL) == CFX_STATUS_OK);
+    assert(cfx_value_get_integer(reparsed_first, &integer) == CFX_STATUS_OK && integer == 10);
+    cfx_value_t *reparsed_added = NULL;
+    assert(cfx_syntax_document_lookup(reparsed, added, &reparsed_added, NULL) == CFX_STATUS_OK);
+    uint8_t boolean = 0;
+    assert(cfx_value_get_boolean(reparsed_added, &boolean) == CFX_STATUS_OK && boolean);
+
+    assert(cfx_syntax_document_release(reparsed) == CFX_STATUS_OK);
+    assert(cfx_buffer_release(rendered) == CFX_STATUS_OK);
+    assert(cfx_buffer_release(before_failure) == CFX_STATUS_OK);
+    assert(cfx_path_release(duplicate) == CFX_STATUS_OK);
+    assert(cfx_value_builder_release(boolean_builder) == CFX_STATUS_OK);
+    assert(cfx_value_builder_release(string_builder) == CFX_STATUS_OK);
+    assert(cfx_value_builder_release(integer_builder) == CFX_STATUS_OK);
+    assert(cfx_path_release(added) == CFX_STATUS_OK);
+    assert(cfx_path_release(remove) == CFX_STATUS_OK);
+    assert(cfx_path_release(second) == CFX_STATUS_OK);
+    assert(cfx_path_release(first) == CFX_STATUS_OK);
+    assert(cfx_syntax_document_release(document) == CFX_STATUS_OK);
+}
+
+static void check_array_capacity(cfx_instance_t *instance) {
+    uint8_t source[2048] = "values = [";
+    size_t size = strlen((const char *)source);
+    for (uint64_t i = 0; i < 257; i++) {
+        int written = snprintf((char *)source + size, sizeof(source) - size,
+                               "%s%" PRIu64, i ? ", " : "", i);
+        assert(written > 0 && (size_t)written < sizeof(source) - size);
+        size += (size_t)written;
+    }
+    assert(size + 2 <= sizeof(source));
+    memcpy(source + size, "]\n", 2);
+    size += 2;
+
+    cfx_config_t *config = NULL;
+    assert(cfx_parse_bytes(instance, CFX_MODE_CFX, source, size, NULL, &config, NULL) ==
+           CFX_STATUS_OK);
+    cfx_value_t *root = NULL;
+    cfx_value_t *values = NULL;
+    assert(cfx_config_root(config, &root) == CFX_STATUS_OK);
+    assert(cfx_value_table_lookup(root, (const uint8_t *)"values", 6, &values, NULL) ==
+           CFX_STATUS_OK);
+    uint64_t count = 0;
+    assert(cfx_value_array_length(values, &count) == CFX_STATUS_OK && count == 257);
+    cfx_value_t *last = NULL;
+    int64_t integer = -1;
+    assert(cfx_value_array_at(values, 256, &last, NULL) == CFX_STATUS_OK);
+    assert(cfx_value_get_integer(last, &integer) == CFX_STATUS_OK && integer == 256);
+    assert(cfx_config_release(config) == CFX_STATUS_OK);
+}
+
+static void check_table_index(cfx_instance_t *instance) {
+    uint8_t source[4096];
+    size_t size = 0;
+    for (uint64_t i = 0; i < 128; i++) {
+        int written = snprintf((char *)source + size, sizeof(source) - size,
+                               "key_%03" PRIu64 " = %" PRIu64 "\n", i, i);
+        assert(written > 0 && (size_t)written < sizeof(source) - size);
+        size += (size_t)written;
+    }
+
+    cfx_config_t *config = NULL;
+    assert(cfx_parse_bytes(instance, CFX_MODE_CFX, source, size, NULL, &config, NULL) ==
+           CFX_STATUS_OK);
+    cfx_value_t *root = NULL;
+    cfx_value_t *last = NULL;
+    int64_t integer = -1;
+    assert(cfx_config_root(config, &root) == CFX_STATUS_OK);
+    assert(cfx_value_table_lookup(root, (const uint8_t *)"key_127", 7, &last, NULL) ==
+           CFX_STATUS_OK);
+    assert(cfx_value_get_integer(last, &integer) == CFX_STATUS_OK && integer == 127);
+    assert(cfx_config_release(config) == CFX_STATUS_OK);
 }
 
 static void check_assignment_scopes(cfx_instance_t *instance) {
@@ -142,6 +315,206 @@ static void check_inline_comment_limits(cfx_instance_t *instance) {
     assert(cfx_parse_options_release(options) == CFX_STATUS_OK);
 }
 
+static void check_bom_prefixed_edit(cfx_instance_t *instance) {
+    const uint8_t source[] = "\xef\xbb\xbf" "edit_scalar = 7\nother = 1\n";
+    cfx_parse_options_t *options = NULL;
+    cfx_syntax_document_t *document = NULL;
+    assert(cfx_parse_options_create(instance, &options, NULL) == CFX_STATUS_OK);
+    assert(cfx_parse_syntax_bytes(instance, CFX_MODE_CFX, source, sizeof(source) - 1,
+                           options, &document, NULL) == CFX_STATUS_OK);
+    assert(cfx_parse_options_release(options) == CFX_STATUS_OK);
+
+    const uint8_t scalar[] = "edit_scalar";
+    const uint8_t *scalar_parts[] = {scalar};
+    const uint64_t scalar_sizes[] = {11};
+    cfx_path_t *scalar_path = path(instance, scalar_parts, scalar_sizes, 1);
+    cfx_value_builder_t *replacement = NULL;
+    assert(cfx_value_builder_create(instance, CFX_VALUE_KIND_INTEGER, &replacement, NULL) ==
+           CFX_STATUS_OK);
+    assert(cfx_value_builder_set_integer(replacement, 8, NULL) == CFX_STATUS_OK);
+    assert(cfx_syntax_document_replace_scalar(document, scalar_path, replacement, 0, NULL) ==
+           CFX_STATUS_OK);
+
+    cfx_buffer_t *buffer = NULL;
+    assert(cfx_syntax_document_render_to_buffer(document, &buffer, NULL) == CFX_STATUS_OK);
+    check_output(buffer, "\xef\xbb\xbf" "edit_scalar = 8\nother = 1\n");
+
+    assert(cfx_value_builder_release(replacement) == CFX_STATUS_OK);
+    assert(cfx_path_release(scalar_path) == CFX_STATUS_OK);
+    assert(cfx_syntax_document_release(document) == CFX_STATUS_OK);
+}
+
+static void check_inline_table_leaf_replace(cfx_instance_t *instance) {
+    const uint8_t source[] = "[s]\na = { b = 1, c = 2 }\n";
+    const uint8_t *parts[] = {(const uint8_t *)"s", (const uint8_t *)"a",
+                              (const uint8_t *)"b"};
+    const uint64_t sizes[] = {1, 1, 1};
+    cfx_syntax_document_t *document = NULL;
+    cfx_path_t *leaf = path(instance, parts, sizes, 3);
+    cfx_value_builder_t *replacement = NULL;
+    assert(cfx_parse_syntax_bytes(instance, CFX_MODE_CFX, source, sizeof(source) - 1,
+                                  NULL, &document, NULL) == CFX_STATUS_OK);
+    assert(cfx_value_builder_create(instance, CFX_VALUE_KIND_INTEGER, &replacement, NULL) ==
+           CFX_STATUS_OK);
+    assert(cfx_value_builder_set_integer(replacement, 7, NULL) == CFX_STATUS_OK);
+    assert(cfx_syntax_document_replace_scalar(document, leaf, replacement, 0, NULL) ==
+           CFX_STATUS_OK);
+    cfx_buffer_t *output = NULL;
+    assert(cfx_syntax_document_render_to_buffer(document, &output, NULL) == CFX_STATUS_OK);
+    check_output(output, "[s]\na = { b = 7, c = 2 }\n");
+    assert(cfx_value_builder_release(replacement) == CFX_STATUS_OK);
+    assert(cfx_path_release(leaf) == CFX_STATUS_OK);
+    assert(cfx_syntax_document_release(document) == CFX_STATUS_OK);
+}
+
+static void check_inline_table_leaf_remove(cfx_instance_t *instance) {
+    const uint8_t source[] = "[s]\na = { b = 1, c = 2 }\n";
+    const uint8_t *parts[] = {(const uint8_t *)"s", (const uint8_t *)"a",
+                              (const uint8_t *)"b"};
+    const uint64_t sizes[] = {1, 1, 1};
+    cfx_syntax_document_t *document = NULL;
+    cfx_path_t *leaf = path(instance, parts, sizes, 3);
+    assert(cfx_parse_syntax_bytes(instance, CFX_MODE_CFX, source, sizeof(source) - 1,
+                                  NULL, &document, NULL) == CFX_STATUS_OK);
+    assert(cfx_syntax_document_remove_assignment(document, leaf, 0, NULL) == CFX_STATUS_OK);
+    cfx_buffer_t *output = NULL;
+    assert(cfx_syntax_document_render_to_buffer(document, &output, NULL) == CFX_STATUS_OK);
+    check_output(output, "[s]\na = { c = 2 }\n");
+    assert(cfx_path_release(leaf) == CFX_STATUS_OK);
+    assert(cfx_syntax_document_release(document) == CFX_STATUS_OK);
+}
+
+static void check_dotted_assignment_edits(cfx_instance_t *instance) {
+    const uint8_t source[] = "a.b = 1\n[s]\nx.y = 2\n";
+    const uint8_t *root_parts[] = {(const uint8_t *)"a", (const uint8_t *)"b"};
+    const uint8_t *section_parts[] = {(const uint8_t *)"s", (const uint8_t *)"x",
+                                      (const uint8_t *)"y"};
+    const uint64_t root_sizes[] = {1, 1};
+    const uint64_t section_sizes[] = {1, 1, 1};
+    cfx_syntax_document_t *document = NULL;
+    cfx_path_t *root = path(instance, root_parts, root_sizes, 2);
+    cfx_path_t *section = path(instance, section_parts, section_sizes, 3);
+    cfx_value_builder_t *replacement = NULL;
+    assert(cfx_parse_syntax_bytes(instance, CFX_MODE_CFX, source, sizeof(source) - 1,
+                                  NULL, &document, NULL) == CFX_STATUS_OK);
+    assert(cfx_value_builder_create(instance, CFX_VALUE_KIND_INTEGER, &replacement, NULL) ==
+           CFX_STATUS_OK);
+    assert(cfx_value_builder_set_integer(replacement, 7, NULL) == CFX_STATUS_OK);
+    assert(cfx_syntax_document_replace_scalar(document, root, replacement, 0, NULL) ==
+           CFX_STATUS_OK);
+    assert(cfx_syntax_document_replace_scalar(document, section, replacement, 1, NULL) ==
+           CFX_STATUS_OK);
+    assert(cfx_syntax_document_remove_assignment(document, root, 2, NULL) == CFX_STATUS_OK);
+
+    cfx_buffer_t *output = NULL;
+    assert(cfx_syntax_document_render_to_buffer(document, &output, NULL) == CFX_STATUS_OK);
+    const uint8_t *rendered = NULL;
+    uint64_t rendered_size = 0;
+    assert(cfx_buffer_data(output, &rendered, &rendered_size) == CFX_STATUS_OK);
+    const char expected[] = "[s]\nx.y = 7\n";
+    assert(rendered_size == sizeof(expected) - 1 &&
+           memcmp(rendered, expected, sizeof(expected) - 1) == 0);
+    cfx_syntax_document_t *reparsed = NULL;
+    assert(cfx_parse_syntax_bytes(instance, CFX_MODE_CFX, rendered, rendered_size,
+                                  NULL, &reparsed, NULL) == CFX_STATUS_OK);
+    cfx_value_t *value = NULL;
+    int64_t integer = 0;
+    assert(cfx_syntax_document_lookup(reparsed, section, &value, NULL) == CFX_STATUS_OK);
+    assert(cfx_value_get_integer(value, &integer) == CFX_STATUS_OK && integer == 7);
+    assert(cfx_syntax_document_lookup(reparsed, root, &value, NULL) ==
+           CFX_STATUS_INVALID_ARGUMENT);
+    assert(cfx_syntax_document_release(reparsed) == CFX_STATUS_OK);
+    assert(cfx_buffer_release(output) == CFX_STATUS_OK);
+    assert(cfx_value_builder_release(replacement) == CFX_STATUS_OK);
+    assert(cfx_path_release(section) == CFX_STATUS_OK);
+    assert(cfx_path_release(root) == CFX_STATUS_OK);
+    assert(cfx_syntax_document_release(document) == CFX_STATUS_OK);
+}
+
+static void check_sole_inline_table_leaf_edits(cfx_instance_t *instance) {
+    const uint8_t source[] = "[s]\na = { b = 1 }\n";
+    const uint8_t *parts[] = {(const uint8_t *)"s", (const uint8_t *)"a",
+                              (const uint8_t *)"b"};
+    const uint64_t sizes[] = {1, 1, 1};
+    cfx_path_t *leaf = path(instance, parts, sizes, 3);
+    cfx_value_builder_t *replacement = NULL;
+    cfx_syntax_document_t *document = NULL;
+    assert(cfx_parse_syntax_bytes(instance, CFX_MODE_CFX, source, sizeof(source) - 1,
+                                  NULL, &document, NULL) == CFX_STATUS_OK);
+    assert(cfx_value_builder_create(instance, CFX_VALUE_KIND_INTEGER, &replacement, NULL) ==
+           CFX_STATUS_OK);
+    assert(cfx_value_builder_set_integer(replacement, 8, NULL) == CFX_STATUS_OK);
+    assert(cfx_syntax_document_replace_scalar(document, leaf, replacement, 0, NULL) ==
+           CFX_STATUS_OK);
+    cfx_buffer_t *output = NULL;
+    assert(cfx_syntax_document_render_to_buffer(document, &output, NULL) == CFX_STATUS_OK);
+    check_output(output, "[s]\na = { b = 8 }\n");
+    assert(cfx_value_builder_release(replacement) == CFX_STATUS_OK);
+    assert(cfx_syntax_document_release(document) == CFX_STATUS_OK);
+
+    output = NULL;
+    assert(cfx_parse_syntax_bytes(instance, CFX_MODE_CFX, source, sizeof(source) - 1,
+                                  NULL, &document, NULL) == CFX_STATUS_OK);
+    assert(cfx_syntax_document_remove_assignment(document, leaf, 0, NULL) == CFX_STATUS_OK);
+    assert(cfx_syntax_document_render_to_buffer(document, &output, NULL) == CFX_STATUS_OK);
+    const uint8_t *rendered = NULL;
+    uint64_t rendered_size = 0;
+    assert(cfx_buffer_data(output, &rendered, &rendered_size) == CFX_STATUS_OK);
+    const char expected[] = "[s]\na = {  }\n";
+    assert(rendered_size == sizeof(expected) - 1 &&
+           memcmp(rendered, expected, sizeof(expected) - 1) == 0);
+    cfx_syntax_document_t *reparsed = NULL;
+    assert(cfx_parse_syntax_bytes(instance, CFX_MODE_CFX, rendered, rendered_size,
+                                  NULL, &reparsed, NULL) == CFX_STATUS_OK);
+    cfx_value_t *value = NULL;
+    assert(cfx_syntax_document_lookup(reparsed, leaf, &value, NULL) ==
+           CFX_STATUS_INVALID_ARGUMENT);
+    assert(cfx_syntax_document_release(reparsed) == CFX_STATUS_OK);
+    assert(cfx_buffer_release(output) == CFX_STATUS_OK);
+    assert(cfx_path_release(leaf) == CFX_STATUS_OK);
+    assert(cfx_syntax_document_release(document) == CFX_STATUS_OK);
+}
+
+static void check_inline_table_leaf_assertion_edit(cfx_instance_t *instance) {
+    const uint8_t source[] = "[s]\na = { b = 1, c = 2 }\n";
+    const uint8_t *parts[] = {(const uint8_t *)"s", (const uint8_t *)"a"};
+    const uint64_t sizes[] = {1, 1};
+    cfx_syntax_document_t *document = NULL;
+    cfx_path_t *table = path(instance, parts, sizes, 2);
+    assert(cfx_parse_syntax_bytes(instance, CFX_MODE_CFX, source, sizeof(source) - 1,
+                                  NULL, &document, NULL) == CFX_STATUS_OK);
+    assert(cfx_syntax_document_set_assertion(document, table, (const uint8_t *)"table", 5, 0,
+                                             NULL) == CFX_STATUS_OK);
+    cfx_buffer_t *output = NULL;
+    assert(cfx_syntax_document_render_to_buffer(document, &output, NULL) == CFX_STATUS_OK);
+    check_output(output, "[s]\na: table = { b = 1, c = 2 }\n");
+    assert(cfx_path_release(table) == CFX_STATUS_OK);
+    assert(cfx_syntax_document_release(document) == CFX_STATUS_OK);
+}
+
+static void check_quoted_scalar_comment_markers(cfx_instance_t *instance) {
+    const uint8_t source[] = "name = \"hello # world // retained\"\n";
+    const uint8_t *parts[] = {(const uint8_t *)"name"};
+    const uint64_t sizes[] = {4};
+    cfx_syntax_document_t *document = NULL;
+    cfx_path_t *name = path(instance, parts, sizes, 1);
+    cfx_value_builder_t *replacement = NULL;
+    assert(cfx_parse_syntax_bytes(instance, CFX_MODE_CFX, source, sizeof(source) - 1,
+                                  NULL, &document, NULL) == CFX_STATUS_OK);
+    assert(cfx_value_builder_create(instance, CFX_VALUE_KIND_STRING, &replacement, NULL) ==
+           CFX_STATUS_OK);
+    assert(cfx_value_builder_set_string(replacement, (const uint8_t *)"updated", 7, NULL) ==
+           CFX_STATUS_OK);
+    assert(cfx_syntax_document_replace_scalar(document, name, replacement, 0, NULL) ==
+           CFX_STATUS_OK);
+    cfx_buffer_t *output = NULL;
+    assert(cfx_syntax_document_render_to_buffer(document, &output, NULL) == CFX_STATUS_OK);
+    check_output(output, "name = \"updated\"\n");
+    assert(cfx_value_builder_release(replacement) == CFX_STATUS_OK);
+    assert(cfx_path_release(name) == CFX_STATUS_OK);
+    assert(cfx_syntax_document_release(document) == CFX_STATUS_OK);
+}
+
 int main(void) {
     cfx_instance_t *instance = NULL;
     assert(cfx_abi_version() == CFX_ABI_VERSION);
@@ -150,8 +523,19 @@ int main(void) {
            CFX_STATUS_OK);
 
     check_assignment_scopes(instance);
+    check_identical_scalar_edit(instance);
+    check_edit_sequence_transaction(instance);
     check_empty_section_encoding(instance);
     check_inline_comment_limits(instance);
+    check_bom_prefixed_edit(instance);
+    check_inline_table_leaf_replace(instance);
+    check_inline_table_leaf_remove(instance);
+    check_dotted_assignment_edits(instance);
+    check_sole_inline_table_leaf_edits(instance);
+    check_inline_table_leaf_assertion_edit(instance);
+    check_quoted_scalar_comment_markers(instance);
+    check_array_capacity(instance);
+    check_table_index(instance);
 
     const uint8_t source[] =
         "# keep this comment\n"
