@@ -1,9 +1,24 @@
-'use strict';
+export interface Position { line: number; character: number }
+interface ScanState { mode?: string; brackets?: string[] }
+interface ScanResult {
+  eq: number; code: string; mode: string; complex: boolean;
+  brackets: [number, string][]; colon: number;
+}
+interface EditingContext extends ScanResult {
+  section: string; used: Set<string>; offset: number; inside: boolean;
+}
+export interface Analysis {
+  fields: Map<string, Set<string>>;
+  strings: Map<string, Set<string>>;
+  literals: { section: string; key: string; value: string }[];
+  context?: EditingContext;
+}
+
 
 // This scanner supplies editing hints only. The CFX parser decides validity.
-function scan(line, state = {}) {
+export function scan(line: string, state: ScanState = {}): ScanResult {
   let eq = -1, comment = line.length, complex = Boolean(state.mode);
-  const brackets = [];
+  const brackets: [number, string][] = [];
   let colon = -1;
   for (let i = 0; i < line.length; i++) {
     if (state.mode === 'block') {
@@ -36,8 +51,8 @@ function scan(line, state = {}) {
   return { eq, code: line.slice(0, comment), mode, complex, brackets, colon };
 }
 
-function decodeStringContent(raw, partial = false) {
-  const escapes = { '"': '"', '\\': '\\', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t' };
+export function decodeStringContent(raw: string, partial = false): string | null {
+  const escapes: Record<string, string> = { '"': '"', '\\': '\\', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t' };
   let value = '';
   for (let i = 0; i < raw.length; i++) {
     if (raw[i] !== '\\') { value += raw[i]; continue; }
@@ -57,13 +72,13 @@ function decodeStringContent(raw, partial = false) {
   return value;
 }
 
-function decodeKey(token) {
+export function decodeKey(token: string) {
   if (token[0] !== '"') return token;
   const value = decodeStringContent(token.slice(1, -1));
   return value && !/[\u0000-\u001f\u007f-\u009f]/u.test(value) ? value : null;
 }
 
-function parsePath(source) {
+export function parsePath(source: string): string[] | null {
   const parts = [];
   const token = /(?:[A-Za-z_-][A-Za-z0-9_-]*|"(?:\\.|[^"\\])+")/y;
   let i = 0;
@@ -84,17 +99,17 @@ function parsePath(source) {
   return null;
 }
 
-function displayPath(parts) {
+export function displayPath(parts: string[]): string {
   return parts.map(p => /^[A-Za-z_-][A-Za-z0-9_-]*$/.test(p) ? p : JSON.stringify(p)).join('.');
 }
 
-function assignmentLeft(left) {
+export function assignmentLeft(left: string) {
   const assertion = /:\s*([A-Za-z]+)\s*$/.exec(left);
   const path = parsePath(assertion ? left.slice(0, assertion.index).trim() : left.trim());
   return path && displayPath(path) !== '---' ? { path, type: assertion?.[1].toLowerCase() } : null;
 }
 
-function updateContinuation({ eq, brackets }, state) {
+export function updateContinuation({ eq, brackets }: ScanResult, state: ScanState) {
   const continuing = Boolean(state.brackets?.length);
   if (!continuing && eq < 0) return;
   const stack = state.brackets || [];
@@ -106,13 +121,16 @@ function updateContinuation({ eq, brackets }, state) {
   state.brackets = stack;
 }
 
-function analyze(lines, cursor) {
-  const state = {}, fields = new Map(), strings = new Map(), scopes = new Map(), literals = [];
-  let section = '', array = '', entry = 0, nextEntry = 0, context;
+export function analyze(lines: string[], cursor?: Position): Analysis {
+  const state: ScanState = {};
+  const fields = new Map<string, Set<string>>(), strings = new Map<string, Set<string>>();
+  const scopes = new Map<string, Set<string>>(), literals: Analysis['literals'] = [];
+  let section = '', array = '', entry = 0, nextEntry = 0;
+  let context: EditingContext | undefined;
   function scope() {
     const id = JSON.stringify([section, entry]);
     if (!scopes.has(id)) scopes.set(id, new Set());
-    return scopes.get(id);
+    return scopes.get(id)!;
   }
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i];
@@ -149,14 +167,14 @@ function analyze(lines, cursor) {
       if (!left) continue;
       const key = displayPath(left.path);
       if (!fields.has(section)) fields.set(section, new Set());
-      fields.get(section).add(key);
+      fields.get(section)!.add(key);
       if (i !== cursor?.line) scope().add(key);
       const value = result.code.slice(result.eq + 1).trim();
       if (value && value.length <= 128) literals.push({ section, key, value });
       if (/^"(?:\\.|[^"\\])*"$/.test(value)) {
         const id = JSON.stringify([section, key]);
         if (!strings.has(id)) strings.set(id, new Set());
-        strings.get(id).add(value);
+        strings.get(id)!.add(value);
       }
     }
   }
@@ -164,13 +182,12 @@ function analyze(lines, cursor) {
 }
 
 // Parser columns count Unicode scalars from one, VS Code offsets use UTF-16.
-function diagnosticOffsets(text, column, firstLine = false) {
+export function diagnosticOffsets(text: string, column: number, firstLine = false): [number, number] {
   let start = firstLine && text.startsWith('\uFEFF') ? 1 : 0;
   for (let col = 1; col < column && start < text.length; col++) {
-    start += text.codePointAt(start) > 0xffff ? 2 : 1;
+    start += (text.codePointAt(start) ?? 0) > 0xffff ? 2 : 1;
   }
-  return [start, Math.min(text.length, start + (text.codePointAt(start) > 0xffff ? 2 : 1))];
+  return [start, Math.min(text.length, start + ((text.codePointAt(start) ?? 0) > 0xffff ? 2 : 1))];
 }
 
-module.exports = { scan, analyze, diagnosticOffsets, parsePath, displayPath,
-  assignmentLeft, decodeStringContent };
+

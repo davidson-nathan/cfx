@@ -1,13 +1,15 @@
-'use strict';
-const { spawn } = require('node:child_process');
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
+import type { ProcessOptions } from './process-types';
+import { spawn } from 'node:child_process';
 
 // Resolve to null on any failure. Only complete successful stdout is usable.
-function formatText(command, source, { timeout = 15000, spawnProcess = spawn } = {}) {
-  let child, timer, done = false, resolve;
-  const promise = new Promise(r => { resolve = r; });
-  const chunks = [];
+export function formatText(command: string, source: string, { timeout = 15000, spawnProcess = spawn }: ProcessOptions = {}) {
+  let child: ChildProcessWithoutNullStreams | undefined, timer: NodeJS.Timeout | undefined, done = false;
+  let resolve!: (value: string | null) => void;
+  const promise = new Promise<string | null>(r => { resolve = r; });
+  const chunks: Buffer[] = [];
   let size = 0;
-  function finish(value) {
+  function finish(value: string | null) {
     if (done) return;
     done = true;
     clearTimeout(timer);
@@ -37,14 +39,14 @@ function formatText(command, source, { timeout = 15000, spawnProcess = spawn } =
 }
 
 // VS Code offsets use UTF-16. Keep surrogate pairs intact at both boundaries.
-function minimalEdit(before, after) {
+export function minimalEdit(before: string, after: string) {
   if (before === after) return null;
   let start = 0, end = before.length, tail = after.length;
   while (start < end && start < tail && before[start] === after[start]) start++;
-  const low = c => c >= 0xdc00 && c <= 0xdfff;
+  const low = (c: number) => c >= 0xdc00 && c <= 0xdfff;
   if (start && low(before.charCodeAt(start))) start--;
   while (end > start && tail > start && before[end - 1] === after[tail - 1]) { end--; tail--; }
   if (low(before.charCodeAt(end))) { end++; tail++; }
   return { start, end, text: after.slice(start, tail) };
 }
-module.exports = { formatText, minimalEdit };
+

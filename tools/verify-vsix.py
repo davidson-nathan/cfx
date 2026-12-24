@@ -28,7 +28,7 @@ with ZipFile(vsix) as package:
     package.extractall(output)
 
 language = manifest["contributes"]["languages"][0]
-for path in [manifest["main"], "editing.js", "completions.js", "format.js", "validation.js", "history.js", manifest["icon"], *language["icon"].values(),
+for path in [manifest["main"], "out/editing.js", "out/completions.js", "out/format.js", "out/validation.js", "out/history.js", manifest["icon"], *language["icon"].values(),
              language["configuration"], manifest["contributes"]["grammars"][0]["path"],
              manifest["contributes"]["snippets"][0]["path"]]:
     if not (root / path).is_file():

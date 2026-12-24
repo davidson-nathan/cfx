@@ -40,7 +40,7 @@ step() {
 
 step "Install locked JavaScript and VSIX packaging dependencies"
 npm --prefix bindings/javascript ci --ignore-scripts
-npm --prefix editors/vscode ci --ignore-scripts
+pnpm --dir editors/vscode install --frozen-lockfile
 
 step "Run the Linux cross-language test workflow"
 TEST_LOGS="$CI_DIR/tests/logs"
@@ -97,7 +97,7 @@ cp "$addon" "$CI_DIR/node/modules/linux-x64/cfx_napi.node"
 
 step "Build and verify the Linux VS Code package"
 vsix="$CI_DIR/packages/vscode/linux-x64/cfx-$VERSION-linux-x64.vsix"
-npm --prefix editors/vscode run package -- --target linux-x64 --out "$vsix"
+pnpm --dir editors/vscode run package --target linux-x64 --out "$vsix"
 python3 tools/verify-vsix.py "$CI_DIR/packages" "$VERSION" "$CI_DIR/tests/unpacked-vsix"
 
 step "Build the Linux npm package"

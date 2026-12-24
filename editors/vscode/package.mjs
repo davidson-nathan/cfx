@@ -35,7 +35,7 @@ const staging = resolve(root, "build/staging/vscode");
 mkdirSync(staging, { recursive: true });
 const stage = mkdtempSync(resolve(staging, target + "-"));
 try {
-  for (const entry of [".vscodeignore", "README.md", "LICENSE", "extension.js", "editing.js", "completions.js", "format.js", "validation.js", "history.js",
+  for (const entry of [".vscodeignore", "README.md", "LICENSE", "out",
     "language-configuration.json", "snippets", "syntaxes"]) {
     cpSync(resolve(editor, entry), resolve(stage, entry), { recursive: true });
   }

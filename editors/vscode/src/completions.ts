@@ -1,12 +1,19 @@
-'use strict';
+import type { Position } from './editing';
 
-const { analyze, scan, parsePath, displayPath, decodeStringContent } = require('./editing');
+type CompletionKind = 'Value' | 'Module' | 'TypeParameter' | 'Constant' | 'Snippet' | 'Field';
+export interface Completion {
+  label: string; kind: CompletionKind; detail: string; start: number; end: number;
+  snippet?: string; sortText?: string; filterText?: string;
+}
+
+
+import { analyze, scan, parsePath, displayPath, decodeStringContent } from './editing';
 
 const types = ['string', 'int', 'float', 'bool', 'number', 'null', 'array', 'table'];
 const commonKeys = ['name', 'enabled', 'host', 'port', 'path', 'timeout', 'retries', 'environment', 'log_level', 'features'];
 
 // Read complete components and the unfinished final component of a path.
-function pathPrefix(source) {
+export function pathPrefix(source: string): string[] | null {
   const parts = [];
   let i = 0;
   while (true) {
@@ -36,7 +43,7 @@ function pathPrefix(source) {
   }
 }
 
-function matchesPath(path, parts) {
+export function matchesPath(path: string, parts: string[] | null) {
   const candidate = parsePath(path);
   return candidate && parts && candidate.length >= parts.length && parts.every((part, i) => {
     const actual = candidate[i].toLowerCase(), expected = part.toLowerCase();
@@ -44,7 +51,7 @@ function matchesPath(path, parts) {
   });
 }
 
-function numericKind(value) {
+export function numericKind(value: string): 'int' | 'float' | null {
   if (!/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(value)) return null;
   if (/[.eE]/.test(value)) {
     const number = Number(value);
@@ -55,14 +62,14 @@ function numericKind(value) {
   return n >= -(1n << 63n) && n < (1n << 63n) ? 'int' : null;
 }
 
-function acceptsNumber(type, value, kind) {
+export function acceptsNumber(type: string | undefined, value: string, kind: ReturnType<typeof numericKind>) {
   if (!kind) return false;
   if (!type || type === 'number' || type === kind) return true;
   return type === 'float' && kind === 'int' && BigInt(Number(value)) === BigInt(value);
 }
 
 // Return the quoted token around the cursor, including an existing closing quote.
-function quotedValue(line, start, cursor) {
+export function quotedValue(line: string, start: number, cursor: number) {
   while (/[ \t]/.test(line[start] || '')) start++;
   if (line[start] !== '"' || line.startsWith('"""', start) || cursor <= start) return null;
   let end = start + 1;
@@ -75,28 +82,28 @@ function quotedValue(line, start, cursor) {
   return { start, end: end < line.length ? end + 1 : cursor, typed: line.slice(start + 1, typedEnd) };
 }
 
-function documentStringValues(strings, section, key) {
+export function documentStringValues(strings: Map<string, Set<string>>, section: string, key: string): Map<string, number> {
   const preferred = JSON.stringify([section, key]);
-  const values = new Map();
+  const values = new Map<string, number>();
   for (const [id, entries] of strings) {
     const [, field] = JSON.parse(id);
     const rank = id === preferred ? 0 : field === key ? 1 : 2;
     for (const value of entries) {
       if (decodeStringContent(value.slice(1, -1)) === null) continue;
-      if (!values.has(value) || rank < values.get(value)) values.set(value, rank);
+      if (!values.has(value) || rank < values.get(value)!) values.set(value, rank);
     }
   }
   return values;
 }
 
-function completions(lines, position, history = new Map()) {
+export function completions(lines: string[], position: Position, history: Map<string, string[]> = new Map()): Completion[] {
   const { fields, strings, literals, context } = analyze(lines, position);
   if (!context) return [];
   const { code, section, used, eq, offset } = context;
   const line = lines[position.line];
   const prefix = line.slice(offset, position.character);
-  const items = [];
-  function add(label, kind, detail, start, end, snippet, sortText) {
+  const items: Completion[] = [];
+  function add(label: string, kind: CompletionKind, detail: string, start: number, end: number, snippet?: string, sortText?: string): Completion {
     const item = { label, kind, detail, start: start + offset, end: end + offset, snippet, sortText };
     items.push(item);
     return item;
@@ -166,7 +173,7 @@ function completions(lines, position, history = new Map()) {
     const keyParts = parsePath(left.slice(0, assertion?.index ?? left.length).trim());
     if (!keyParts || (type && !types.includes(type))) return [];
     const key = displayPath(keyParts);
-    const literal = (label, detail) => add(label, 'Constant', detail, start, end - offset);
+    const literal = (label: string, detail: string) => add(label, 'Constant', detail, start, end - offset);
     if (!type || type === 'bool') { literal('true', 'Boolean'); literal('false', 'Boolean'); }
     if (!type || type === 'null') literal('null', 'Null');
     if (!type || type === 'string') {
@@ -174,12 +181,12 @@ function completions(lines, position, history = new Map()) {
         add(value, 'Value', 'String used in this document', start, end - offset, undefined, String(rank) + value);
       }
     }
-    const numbers = new Map();
+    const numbers = new Map<string, number>();
     for (const entry of literals) {
       const kind = numericKind(entry.value);
       if (!acceptsNumber(type, entry.value, kind)) continue;
       const rank = entry.section === section && entry.key === key ? 0 : entry.key === key ? 1 : 2;
-      if (!numbers.has(entry.value) || rank < numbers.get(entry.value)) numbers.set(entry.value, rank);
+      if (!numbers.has(entry.value) || rank < numbers.get(entry.value)!) numbers.set(entry.value, rank);
     }
     for (const [value, rank] of numbers) {
       add(value, 'Value', 'Number used in this document', start, end - offset, undefined, String(rank) + value);
@@ -217,4 +224,4 @@ function completions(lines, position, history = new Map()) {
   return items;
 }
 
-module.exports = { completions };
+

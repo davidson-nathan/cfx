@@ -1,14 +1,25 @@
-'use strict';
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
+import type { ProcessOptions } from './process-types';
 
-const { spawn } = require('node:child_process');
+import { spawn } from 'node:child_process';
 const MAX_STDOUT_CHARS = 65536;
 
+export type ValidationResult =
+  | { kind: 'valid' | 'cancelled' }
+  | { kind: 'invalid' | 'unavailable' | 'timeout' | 'failed'; message: string };
+
+interface ParserResponse {
+  valid?: boolean;
+  diagnostics?: { position?: { line: number; column: number }; message: string }[];
+}
+
 // A job always resolves, including when cancelled or when the process cannot start.
-function validateText(command, text, { timeout = 15000, spawnProcess = spawn } = {}) {
-  let child, timer, settled = false, timedOut = false, cancelled = false;
-  let resolve;
-  const promise = new Promise(r => { resolve = r; });
-  function finish(result) {
+export function validateText(command: string, text: string, { timeout = 15000, spawnProcess = spawn }: ProcessOptions = {}) {
+  let child: ChildProcessWithoutNullStreams | undefined, timer: NodeJS.Timeout | undefined;
+  let settled = false, timedOut = false, cancelled = false;
+  let resolve!: (result: ValidationResult) => void;
+  const promise = new Promise<ValidationResult>(r => { resolve = r; });
+  function finish(result: ValidationResult) {
     if (settled) return;
     settled = true;
     clearTimeout(timer);
@@ -35,7 +46,7 @@ function validateText(command, text, { timeout = 15000, spawnProcess = spawn } =
     child.stderr.setEncoding('utf8');
     child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(0, 8192); });
     child.on('error', error => finish({
-      kind: 'unavailable', message: error.code === 'ENOENT'
+      kind: 'unavailable', message: (error as NodeJS.ErrnoException).code === 'ENOENT'
         ? 'CFX validation could not find cfx. Check cfx.executable or install cfx.'
         : 'CFX validation could not start cfx. Check cfx.executable.'
     }));
@@ -47,12 +58,12 @@ function validateText(command, text, { timeout = 15000, spawnProcess = spawn } =
         finish({ kind: 'invalid', message: 'CFX validation output exceeded the display limit. Run cfx validate for details.' });
       }
       else {
-        let result;
+        let result: ParserResponse | undefined;
         try { result = JSON.parse(stdout); } catch {}
         if (code === 0 && result?.valid === true) finish({ kind: 'valid' });
         else if (code === 1 && result?.valid === false && result.diagnostics?.[0]?.position) {
           const { position, message } = result.diagnostics[0];
-          finish({ kind: 'invalid', message: `cfx: ${position.line}:${position.column}: ${message}` });
+          finish({ kind: 'invalid', message: `cfx: ${position!.line}:${position!.column}: ${message}` });
         } else finish({ kind: 'failed', message: 'CFX validation failed. Check cfx.executable and run cfx manually for details.' });
       }
     });
@@ -69,4 +80,4 @@ function validateText(command, text, { timeout = 15000, spawnProcess = spawn } =
   return { promise, cancel };
 }
 
-module.exports = { validateText };
+

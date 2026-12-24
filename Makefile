@@ -115,19 +115,20 @@ npm-package: ## Assemble the npm release package from prepared native modules
 vscode: vscode-package ## Build a local VSIX for the current host
 
 vscode-install: ## Install locked VS Code extension packaging dependencies
-	$(NPM) --prefix editors/vscode ci --ignore-scripts
+	pnpm --dir editors/vscode install --frozen-lockfile
 
 vscode-package: vscode-install ## Package the VS Code extension for this host
-	$(NPM) --prefix editors/vscode run package
+	pnpm --dir editors/vscode run package
 
 vscode-package-all: vscode-install ## Package VSIX files for Linux, macOS, and Windows targets
-	$(NPM) --prefix editors/vscode run package -- --target linux-x64
-	$(NPM) --prefix editors/vscode run package -- --target linux-arm64
-	$(NPM) --prefix editors/vscode run package -- --target darwin-x64
-	$(NPM) --prefix editors/vscode run package -- --target darwin-arm64
-	$(NPM) --prefix editors/vscode run package -- --target win32-x64
+	pnpm --dir editors/vscode run package --target linux-x64
+	pnpm --dir editors/vscode run package --target linux-arm64
+	pnpm --dir editors/vscode run package --target darwin-x64
+	pnpm --dir editors/vscode run package --target darwin-arm64
+	pnpm --dir editors/vscode run package --target win32-x64
 
 vscode-dev: ## Open the extension in a VS Code Extension Development Host
+	pnpm --dir editors/vscode compile
 	code --extensionDevelopmentPath="$(CURDIR)/editors/vscode"
 
 python-wheel: ## Build a Python wheel into build/packages/python

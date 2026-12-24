@@ -13,7 +13,7 @@
   "engines": {
     "vscode": "^1.85.0"
   },
-  "main": "./extension.js",
+  "main": "./out/extension.js",
   "activationEvents": [
     "onLanguage:cfx"
   ],
@@ -87,7 +87,10 @@
     ]
   },
   "devDependencies": {
-    "@vscode/vsce": "4.1.1"
+    "@types/node": "^18.19.130",
+    "@types/vscode": "1.85.0",
+    "@vscode/vsce": "4.1.1",
+    "typescript": "^7.1.2"
   },
   "overrides": {
     "@vscode/vsce": {
@@ -95,9 +98,13 @@
     }
   },
   "scripts": {
-    "test": "node --test test/editing.test.js test/validation.test.js test/format.test.js",
-    "test:host": "node test/run-host.js",
-    "package": "node package.mjs"
+    "compile": "tsc -p tsconfig.json",
+    "watch": "tsc -w -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "pnpm run compile && node --test test/editing.test.js test/validation.test.js test/format.test.js",
+    "test:host": "pnpm run compile && node test/run-host.js",
+    "package": "pnpm run compile && node package.mjs"
   },
-  "icon": "../../icons/cfx-dark-background.png"
+  "icon": "../../icons/cfx-dark-background.png",
+  "packageManager": "pnpm@12.29.0"
 }

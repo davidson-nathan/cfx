@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { formatText, minimalEdit } = require('../format');
+const { formatText, minimalEdit } = require('../out/format');
 
 test('shared formatter fixtures match CLI and editor text', async () => {
   const root = path.resolve(__dirname, '../../..');

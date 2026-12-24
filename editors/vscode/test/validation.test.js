@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { PassThrough } = require('node:stream');
-const { validateText } = require('../validation');
+const { validateText } = require('../out/validation');
 
 function fakeProcess() {
   const child = new EventEmitter();

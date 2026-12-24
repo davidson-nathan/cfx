@@ -4,9 +4,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
-const { analyze, parsePath, displayPath, diagnosticOffsets } = require('../editing');
-const { completions } = require('../completions');
-const { historyKey, mergeHistory } = require('../history');
+const { analyze, parsePath, displayPath, diagnosticOffsets } = require('../out/editing');
+const { completions } = require('../out/completions');
+const { historyKey, mergeHistory } = require('../out/history');
 
 function suggest(source, line, character = source.split('\n')[line].length, history) {
   return completions(source.split('\n'), { line, character }, history);

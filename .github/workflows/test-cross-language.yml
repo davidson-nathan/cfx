@@ -43,6 +43,11 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install VS Code extension dependencies
+        run: |
+          npm install --global pnpm@12.29.0
+          pnpm --dir editors/vscode install --frozen-lockfile
+
       - name: Install JavaScript dev dependencies
         run: npm --prefix bindings/javascript ci --ignore-scripts
 
@@ -56,7 +61,7 @@ jobs:
 
       - name: Test VS Code editing providers
         if: ${{ !cancelled() }}
-        run: python tools/test-report.py run --name vscode --directory build/tests/logs/ci -- npm --prefix editors/vscode test
+        run: python tools/test-report.py run --name vscode --directory build/tests/logs/ci -- pnpm --dir editors/vscode test
 
       - name: Run cross-language tests
         if: ${{ !cancelled() && runner.os != 'Windows' }}

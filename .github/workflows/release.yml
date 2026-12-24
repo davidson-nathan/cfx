@@ -149,13 +149,15 @@ jobs:
         with:
           node-version: "24"
       - name: Install VS Code packaging dependencies
-        run: npm --prefix editors/vscode ci --ignore-scripts
+        run: |
+          npm install --global pnpm@12.29.0
+          pnpm --dir editors/vscode install --frozen-lockfile
       - name: Build and package the native VS Code target
         shell: bash
         env:
           CFX_VERSION_DISTANCE: "0"
           VSCODE_TARGET: ${{ matrix.vscode_target }}
-        run: npm --prefix editors/vscode run package -- --target "$VSCODE_TARGET"
+        run: pnpm --dir editors/vscode run package --target "$VSCODE_TARGET"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vsix-${{ matrix.vscode_target }}
@@ -453,7 +455,8 @@ jobs:
           path: dist
       - working-directory: editors/vscode
         run: |
-          npm ci --ignore-scripts
+          npm install --global pnpm@12.29.0
+          pnpm install --frozen-lockfile
           for target in linux-x64 linux-arm64 darwin-x64 darwin-arm64 win32-x64; do
             package="../../dist/vscode/$target/cfx-${GITHUB_REF_NAME#v}-$target.vsix"
             ./node_modules/.bin/vsce publish --oidc --skip-duplicate --packagePath "$package"
