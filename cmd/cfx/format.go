@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"fmt"
 
-	cfx "github.com/nathansandev/cfx/go"
+	cfx "github.com/davidson-nathan/cfx/go"
 )
 
 // formatSource accepts UTF-8 source and a concrete mode in opts. It normalizes

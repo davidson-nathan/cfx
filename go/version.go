@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-const cfxModulePath = "github.com/nathansandev/cfx"
+const cfxModulePath = "github.com/davidson-nathan/cfx"
 
 // Version reports the release version embedded in this build.
 func Version() string {

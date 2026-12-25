@@ -358,7 +358,7 @@ if [ "$platform" = linux ] && [ "$dev_mode" -eq 0 ] && [ "$uninstall_mode" -eq 0
 else
   asset="cfx-${platform}-${arch}.tar.gz"
 fi
-url="https://github.com/nathansandev/cfx/releases/latest/download/$asset"
+url="https://github.com/davidson-nathan/cfx/releases/latest/download/$asset"
 env_file="$prefix/share/cfx/env.sh"
 shell_name=${SHELL:-sh}
 shell_name=${shell_name##*/}
@@ -504,9 +504,9 @@ if [ "$dev_mode" -eq 1 ]; then
 else
   step 1 'Prepare and download'
   if [ -t 1 ]; then
-    curl -fL --progress-bar "$url" -o "$temporary/$asset" || fail 'Download failed.'
+    curl -fL --progress-bar "$url" -o "$temporary/$asset" || fail 'Download failed. Check the release assets, or use --dev from a CFX checkout.'
   else
-    curl -fsSL "$url" -o "$temporary/$asset" || fail 'Download failed.'
+    curl -fsSL "$url" -o "$temporary/$asset" || fail 'Download failed. Check the release assets, or use --dev from a CFX checkout.'
   fi
   ok 'Release downloaded.'
   step 2 'Extract package'

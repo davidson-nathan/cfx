@@ -4,21 +4,18 @@ Write **CFX (Config Format eXtended)** files with syntax highlighting, contextua
 completions, and formatting. The CFX parser checks your configuration as you type
 using the bundled `cfx` executable.
 
-[Language specification](https://github.com/nathansandev/cfx/blob/main/docs/cfx-language-specification.md) · [Install CFX](https://github.com/nathansandev/cfx#install) · [Report an issue](https://github.com/nathansandev/cfx/issues)
+[Language specification](../../docs/cfx-language-specification.md) · [Install CFX](../../README.md#install) · [Report an issue](https://github.com/davidson-nathan/cfx/issues)
 
 ## Install
 
-Open [CFX in the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=nathansan.cfx)
-or run the following command with the VS Code CLI on your path.
+Install CFX from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=nathansan.cfx)
+or run the following command.
 
 ```sh
 code --install-extension nathansan.cfx
 ```
 
 Open a `.cfx` file and check that the status bar shows **CFX**.
-For offline installation, download the matching VSIX from
-[GitHub Releases](https://github.com/nathansandev/cfx/releases) and choose
-**Extensions: Install from VSIX...** in the Command Palette.
 
 ## Try it in a file
 

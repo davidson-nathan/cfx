@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 
-	cfx "github.com/nathansandev/cfx/go"
+	cfx "github.com/davidson-nathan/cfx/go"
 )
 
 func main() {

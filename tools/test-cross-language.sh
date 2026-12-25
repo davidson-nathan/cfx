@@ -30,6 +30,7 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 REPO_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
 
 TARGETS=()
+PARTIAL=0
 REPORT_PATH=""
 WORK_DIR=""
 
@@ -41,6 +42,7 @@ while [[ $# -gt 0 ]]; do
 			exit 2
 		}
 		TARGETS+=("$2")
+		PARTIAL=1
 		shift 2
 		;;
 	--report)
@@ -71,11 +73,8 @@ while [[ $# -gt 0 ]]; do
 	esac
 done
 
-if [[ ${#TARGETS[@]} -eq 0 ]]; then
+if [[ $PARTIAL -eq 0 ]]; then
 	TARGETS=(go c cpp rust python javascript)
-	PARTIAL=0
-else
-	PARTIAL=1
 fi
 
 for target in "${TARGETS[@]}"; do
@@ -309,13 +308,13 @@ run_c() {
 	local log=$LOG_DIR/c.log
 	local build_dir=$WORK_DIR/c
 	: >"$WORK_DIR/meta.c.commands"
-	local missing=()
-	have_cmd cmake || missing+=(cmake)
-	have_cmd ctest || missing+=(ctest)
-	have_cmd cc || have_cmd gcc || have_cmd clang || missing+=(c-compiler)
-	if [[ ${#missing[@]} -gt 0 ]]; then
-		impl_meta c unavailable missing "missing tools: ${missing[*]}" 127
-		echo "tools/test-cross-language.sh: c toolchain unavailable (${missing[*]})" >&2
+	local missing=""
+	have_cmd cmake || missing="$missing cmake"
+	have_cmd ctest || missing="$missing ctest"
+	have_cmd cc || have_cmd gcc || have_cmd clang || missing="$missing c-compiler"
+	if [[ -n "$missing" ]]; then
+		impl_meta c unavailable missing "missing tools:$missing" 127
+		echo "tools/test-cross-language.sh: c toolchain unavailable ($missing)" >&2
 		return 1
 	fi
 	mkdir -p "$build_dir"
@@ -367,13 +366,13 @@ run_cpp() {
 	local log=$LOG_DIR/cpp.log
 	local build_dir=$WORK_DIR/cpp
 	: >"$WORK_DIR/meta.cpp.commands"
-	local missing=()
-	have_cmd cmake || missing+=(cmake)
-	have_cmd ctest || missing+=(ctest)
-	have_cmd c++ || have_cmd g++ || have_cmd clang++ || missing+=(c++-compiler)
-	if [[ ${#missing[@]} -gt 0 ]]; then
-		impl_meta cpp unavailable missing "missing tools: ${missing[*]}" 127
-		echo "tools/test-cross-language.sh: cpp toolchain unavailable (${missing[*]})" >&2
+	local missing=""
+	have_cmd cmake || missing="$missing cmake"
+	have_cmd ctest || missing="$missing ctest"
+	have_cmd c++ || have_cmd g++ || have_cmd clang++ || missing="$missing c++-compiler"
+	if [[ -n "$missing" ]]; then
+		impl_meta cpp unavailable missing "missing tools:$missing" 127
+		echo "tools/test-cross-language.sh: cpp toolchain unavailable ($missing)" >&2
 		return 1
 	fi
 	mkdir -p "$build_dir"
@@ -481,8 +480,11 @@ run_python() {
 		echo "tools/test-cross-language.sh: Python library build failed (see $log)" >&2
 		return 1
 	fi
-	local lib
-	lib=$(find "$build" -maxdepth 2 -type f \( -name 'libcfx.so' -o -name 'libcfx.dylib' -o -name 'cfx.dll' \) | head -n 1)
+	local lib="" candidate
+	for candidate in "$build/libcfx.so" "$build/libcfx.dylib" "$build/cfx.dll" \
+		"$build/Release/cfx.dll"; do
+		if [[ -f "$candidate" ]]; then lib=$candidate; break; fi
+	done
 	if [[ -z "$lib" ]]; then
 		impl_meta python failed available "shared libcfx was not produced" 1
 		echo "tools/test-cross-language.sh: shared libcfx was not produced (see $log)" >&2
@@ -543,8 +545,10 @@ run_javascript() {
 		echo "tools/test-cross-language.sh: JavaScript addon build failed (see $log)" >&2
 		return 1
 	fi
-	local addon
-	addon=$(find "$build" -maxdepth 2 -type f -name 'cfx_napi.node' | head -n 1)
+	local addon="" candidate
+	for candidate in "$build/cfx_napi.node" "$build/Release/cfx_napi.node" "$build/Debug/cfx_napi.node"; do
+		if [[ -f "$candidate" ]]; then addon=$candidate; break; fi
+	done
 	if [[ -z "$addon" ]]; then
 		impl_meta javascript failed available "cfx_napi.node was not produced" 1
 		echo "tools/test-cross-language.sh: cfx_napi.node missing (see $log)" >&2
@@ -574,7 +578,6 @@ run_javascript() {
   major=$(node -p 'process.versions.node.split(".")[0]')
   minor=$(node -p 'process.versions.node.split(".")[1]')
   local variants=(examples/basic.mjs examples/basic.cjs)
-  local node_flags=()
   if (( major > 22 || (major == 22 && minor >= 18) )); then
     variants+=(examples/basic.ts)
   elif (( major == 22 && minor >= 6 )); then
@@ -582,12 +585,13 @@ run_javascript() {
   fi
   local variant
   for variant in "${variants[@]}"; do
-    node_flags=()
-    if [[ "$variant" == *.ts ]] && (( major == 22 && minor < 18 )); then
-      node_flags+=(--experimental-strip-types)
-    fi
-    if ! (cd "$REPO_ROOT/bindings/javascript" && CFX_NODE_ADDON_PATH="$addon" \
-      check_example javascript node "${node_flags[@]}" "$variant") 2>>"$log"; then
+    if ! (cd "$REPO_ROOT/bindings/javascript" && export CFX_NODE_ADDON_PATH="$addon" && {
+      if [[ "$variant" == *.ts ]] && (( major == 22 && minor < 18 )); then
+        check_example javascript node --experimental-strip-types "$variant"
+      else
+        check_example javascript node "$variant"
+      fi
+    }) 2>>"$log"; then
       impl_meta javascript failed available "JavaScript quickstart output check failed: $variant" 1
       echo "tools/test-cross-language.sh: $variant failed (see $log)" >&2
       return 1

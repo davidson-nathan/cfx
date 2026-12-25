@@ -13,8 +13,7 @@
   <a href="#quickstart">Quickstart</a> ·
   <a href="#install">Install</a> ·
   <a href="docs/public-api.md">API reference</a> ·
-  <a href="docs/cfx-language-specification.md">Language specification</a> ·
-  <a href="https://github.com/nathansandev/cfx/releases">Releases</a>
+  <a href="docs/cfx-language-specification.md">Language specification</a>
 </p>
 
 CFX is a configuration library for reading and editing CONF, INI, and CFX files
@@ -74,17 +73,15 @@ See the [cfx guide](cmd/cfx/README.md) for filters, transformations, and output 
 
 ## Install
 
-Choose a language guide for setup and examples. The Git commands below target
-`v0.2.0`. Check [GitHub Releases](https://github.com/nathansandev/cfx/releases)
-for a published tag that includes your package.
+Choose a language guide for setup and examples.
 
 | Language guide | Installation |
 | --- | --- |
 | [C17](docs/using-in-c.md) | Install the [SDK](#native-sdk) and link `cfx::c` with CMake. |
 | [C++20](docs/using-in-cpp.md) | Install the [SDK](#native-sdk) and link `cfx::cpp` with CMake. |
-| [Go 1.21+](docs/using-in-go.md) | `go get github.com/nathansandev/cfx/go@v0.2.0` |
-| [Rust 2021](docs/using-in-rust.md) | `cargo add cfx --git https://github.com/nathansandev/cfx.git --tag v0.2.0` |
-| [Python 3.9+](docs/using-in-python.md) | Install a [release wheel](https://github.com/nathansandev/cfx/releases) or [build from Git](#python-from-git). |
+| [Go 1.21+](docs/using-in-go.md) | `go get github.com/davidson-nathan/cfx/go@v0.2.0` |
+| [Rust 2021](docs/using-in-rust.md) | `cargo add cfx --git https://github.com/davidson-nathan/cfx.git --tag v0.2.0` |
+| [Python 3.9+](docs/using-in-python.md) | Install a wheel with `python -m pip install ./FILE.whl` or [build from Git](#python-from-git). |
 | [JavaScript / TypeScript](docs/using-in-javascript.md) (Node.js 20+) | `npm install @nathansan/cfx` |
 
 C, C++, Go, and Rust each have a native implementation. Python and the
@@ -100,7 +97,7 @@ Use a virtual environment with Git, a POSIX shell, CMake 3.16 or later, and
 a C17 compiler. This command builds the C library locally.
 
 ```sh
-python -m pip install "cfx @ git+https://github.com/nathansandev/cfx.git@v0.2.0#subdirectory=bindings/python"
+python -m pip install "cfx @ git+https://github.com/davidson-nathan/cfx.git@v0.2.0#subdirectory=bindings/python"
 ```
 
 ### Native SDK
@@ -112,34 +109,25 @@ package files. Linux SDKs also include pkg-config metadata. See the
 **Linux and macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/nathansandev/cfx/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/davidson-nathan/cfx/main/scripts/install.sh | sh
 ```
 
 The default prefix is `~/.local`. The installer can add the CFX environment
 to your shell profile. Otherwise, it prints a command to activate it manually.
 Use `--prefix DIR` or `CFX_INSTALL_PREFIX` to change the destination.
 
-To install the development version from a local checkout, run the installer
-from inside the CFX Git repository:
-
-```sh
-sh scripts/install.sh --dev
-```
-
-This requires Git, CMake, C and C++ compilers, and Go.
-
 To uninstall, run the command below. Add `--prefix DIR` if you used a custom
 prefix, or `--dry-run` to preview the removal.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/nathansandev/cfx/main/scripts/install.sh | sh -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/davidson-nathan/cfx/main/scripts/install.sh | sh -s -- --uninstall
 ```
 
 **Windows PowerShell**
 
 ```powershell
 $installer = Join-Path $env:TEMP 'cfx-install.ps1'
-Invoke-WebRequest https://raw.githubusercontent.com/nathansandev/cfx/main/scripts/install.ps1 -OutFile $installer
+Invoke-WebRequest https://raw.githubusercontent.com/davidson-nathan/cfx/main/scripts/install.ps1 -OutFile $installer
 & $installer
 ```
 
@@ -167,7 +155,7 @@ differently.
 
 ## VS Code
 
-Install [CFX from the Marketplace](https://marketplace.visualstudio.com/items?itemName=nathansan.cfx)
+Install [CFX from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=nathansan.cfx)
 or run the following command.
 
 ```sh
@@ -178,35 +166,4 @@ Open a `.cfx` file for syntax highlighting, completions, and snippets.
 Run **CFX: Validate Document** to check the file with the bundled `cfx`,
 or **Format Document** to normalize spacing.
 
-See the [extension guide](editors/vscode/README.md) for examples and the
-[release guide](docs/releases.md) for offline VSIX installation.
-
-## Build and test
-
-Run these commands from the repository root. First, install the JavaScript
-development dependencies, including TypeScript for the type checks. This step
-does not run tests.
-
-```sh
-npm --prefix bindings/javascript ci --ignore-scripts
-```
-
-To run only the JavaScript cross-language checks, use
-
-```sh
-./tools/test-cross-language.sh --target javascript
-```
-
-To run the cross-language checks for all six implementations (Go, C, C++, Rust,
-Python, and JavaScript), use the script without a target. This requires Bash,
-C17 and C++20 compilers, CMake 3.20+, Go 1.21+, Rust, Python 3.9+, and Node.js 20+.
-
-```sh
-./tools/test-cross-language.sh
-```
-
-To run all project test suites, including the native and CLI tests, use
-
-```sh
-make test-all
-```
+See the [extension guide](editors/vscode/README.md) for examples.

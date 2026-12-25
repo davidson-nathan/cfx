@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/nathansandev/cfx/cmd/cfx/query"
+	"github.com/davidson-nathan/cfx/cmd/cfx/query"
 )
 
 // MergeConflictPolicy selects how unequal assignments at the same path are handled.

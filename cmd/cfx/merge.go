@@ -7,8 +7,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/nathansandev/cfx/cmd/cfx/config"
-	"github.com/nathansandev/cfx/cmd/cfx/query"
+	"github.com/davidson-nathan/cfx/cmd/cfx/config"
+	"github.com/davidson-nathan/cfx/cmd/cfx/query"
 )
 
 const mergeUsage = `Usage: cfx merge [--mode MODE] [--output FORMAT] [--conflict POLICY] [--limit NAME=VALUE] FILE...

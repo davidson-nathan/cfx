@@ -2,7 +2,7 @@ package main
 
 import (
 	"bytes"
-	"github.com/nathansandev/cfx/cmd/cfx/internal/fixtures"
+	"github.com/davidson-nathan/cfx/cmd/cfx/internal/fixtures"
 	"strings"
 	"testing"
 )

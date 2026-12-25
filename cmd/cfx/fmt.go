@@ -7,9 +7,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/nathansandev/cfx/cmd/cfx/config"
-	"github.com/nathansandev/cfx/cmd/cfx/query"
-	cfx "github.com/nathansandev/cfx/go"
+	"github.com/davidson-nathan/cfx/cmd/cfx/config"
+	"github.com/davidson-nathan/cfx/cmd/cfx/query"
+	cfx "github.com/davidson-nathan/cfx/go"
 )
 
 const fmtUsage = `Usage: cfx fmt [--mode MODE] [--check] [--limit NAME=VALUE] [PATH]

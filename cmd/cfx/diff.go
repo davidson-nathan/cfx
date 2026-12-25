@@ -8,8 +8,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/nathansandev/cfx/cmd/cfx/config"
-	"github.com/nathansandev/cfx/cmd/cfx/query"
+	"github.com/davidson-nathan/cfx/cmd/cfx/config"
+	"github.com/davidson-nathan/cfx/cmd/cfx/query"
 )
 
 const diffUsage = `Usage: cfx diff [--mode MODE] [--json] [--limit NAME=VALUE] LEFT RIGHT

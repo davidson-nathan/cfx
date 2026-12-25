@@ -1,5 +1,5 @@
 // Assemble a publishable copy without changing the development manifests.
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 
@@ -20,10 +20,13 @@ const version = execFileSync("sh", ["tools/cfx-version.sh", "--full"], {
 }).trim();
 const packageRoot = resolve(process.env.CFX_PACKAGE_ROOT || "build/packages");
 const output = resolve(packageRoot, "npm");
-const stage = resolve(process.env.CFX_PACKAGE_STAGE || "build/staging/npm");
+const staging = resolve("build/staging");
+mkdirSync(staging, { recursive: true });
+const stage = process.env.CFX_PACKAGE_STAGE
+  ? resolve(process.env.CFX_PACKAGE_STAGE)
+  : mkdtempSync(resolve(staging, "npm-"));
 mkdirSync(output, { recursive: true });
-rmSync(stage, { recursive: true, force: true });
-mkdirSync(stage, { recursive: true });
+if (process.env.CFX_PACKAGE_STAGE) mkdirSync(stage, { recursive: false });
 const js = "bindings/javascript";
 const manifest = JSON.parse(readFileSync(js + "/package.json"));
 const platforms = {

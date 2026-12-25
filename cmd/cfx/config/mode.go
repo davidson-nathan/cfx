@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	cfx "github.com/nathansandev/cfx/go"
+	cfx "github.com/davidson-nathan/cfx/go"
 )
 
 // Mode is a concrete or auto language selection for CONF, INI, or CFX.

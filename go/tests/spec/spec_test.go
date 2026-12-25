@@ -14,7 +14,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	cfx "github.com/nathansandev/cfx/go"
+	cfx "github.com/davidson-nathan/cfx/go"
 )
 
 var fixtureCategories = []string{"valid", "invalid", "canonical", "lossless", "limits"}

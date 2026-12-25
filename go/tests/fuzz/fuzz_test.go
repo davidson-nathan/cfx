@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	cfx "github.com/nathansandev/cfx/go"
+	cfx "github.com/davidson-nathan/cfx/go"
 )
 
 // FuzzLexer exercises the lexer through the lossless SyntaxDocument API and checks that

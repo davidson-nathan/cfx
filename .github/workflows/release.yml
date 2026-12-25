@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Preview only (e.g. 0.2.0)
+        description: Preview only, with or without v (e.g. 0.3.0 or v0.3.0-rc.1)
         required: true
         type: string
   push:
@@ -23,6 +23,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,12 +35,24 @@ jobs:
         run: |
           tag="$GITHUB_REF_NAME"
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            tag="v$PREVIEW"
+            version="${PREVIEW#v}"
+            tag="v$version"
+            number='(0|[1-9][0-9]*)'
+            identifier='(0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)'
+            if ! [[ "$version" =~ ^$number\.$number\.$number(-$identifier(\.$identifier)*)?$ ]]; then
+              echo 'Invalid preview version. Use X.Y.Z or X.Y.Z-prerelease, with at most one leading v.' >&2
+              exit 1
+            fi
           else
             git merge-base --is-ancestor HEAD origin/main
+            if ! [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+              echo 'Invalid release tag. Use vX.Y.Z.' >&2
+              exit 1
+            fi
+            version="${tag#v}"
           fi
-          [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 1
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   test-cross-language:
     name: Cross-Language Tests
@@ -98,7 +111,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.21.x"
+          go-version: ${{ startsWith(matrix.os, 'macos-') && '1.25.x' || '1.21.x' }}
           cache: false
 
       - name: Build and package the libraries and cfx
@@ -356,8 +369,8 @@ jobs:
       - name: Verify platform VSIX and run its bundled cfx
         shell: bash
         env:
-          RELEASE_TAG: ${{ needs.version.outputs.tag }}
-        run: python tools/verify-vsix.py dist "${RELEASE_TAG#v}" build/tests/verify-vsix
+          RELEASE_VERSION: ${{ needs.version.outputs.version }}
+        run: python tools/verify-vsix.py dist "$RELEASE_VERSION" build/tests/verify-vsix
       - name: Install locked TypeScript compiler
         run: npm --prefix bindings/javascript ci --ignore-scripts
       - name: Run examples using installed packages outside the checkout
@@ -423,6 +436,28 @@ jobs:
           find . -path ./release-assets -prune -o -type f \( -name '*.tar.gz' -o -name '*.zip' -o -name '*.whl' -o -name '*.tgz' -o -name '*.vsix' \) \
             -exec cp '{}' release-assets/ \;
           cd release-assets
+          version="${GITHUB_REF_NAME#v}"
+          shopt -s nullglob
+          required=(
+            cfx-ubuntu-x86_64.tar.gz cfx-ubuntu-arm64.tar.gz
+            cfx-debian-x86_64.tar.gz cfx-fedora-x86_64.tar.gz
+            cfx-macos-x86_64.tar.gz cfx-macos-arm64.tar.gz
+            cfx-windows-x86_64.zip "nathansan-cfx-$version.tgz"
+          )
+          for target in linux-x64 linux-arm64 darwin-x64 darwin-arm64 win32-x64; do
+            required+=("cfx-$version-$target.vsix")
+          done
+          for asset in "${required[@]}"; do
+            [[ -s "$asset" ]] || { echo "Missing or empty asset: $asset" >&2; exit 1; }
+          done
+          for platform in linux_x86_64 linux_aarch64 "macosx_*_x86_64" "macosx_*_arm64" win_amd64; do
+            wheels=(cfx-"$version"-py3-none-$platform.whl)
+            [[ ${#wheels[@]} -eq 1 && -s "${wheels[0]}" ]] || {
+              echo "Expected one nonempty wheel for $platform" >&2; exit 1;
+            }
+          done
+          assets=(*)
+          [[ ${#assets[@]} -eq 18 ]] || { echo "Unexpected asset count: ${#assets[@]}" >&2; exit 1; }
           sha256sum -- * > SHA256SUMS
           notes="$RUNNER_TEMP/release-notes.md"
           downloads="SDK archives include cfx, C and C++ libraries, headers and CMake files. Wheels include the C runtime. Verify downloads with SHA256SUMS."

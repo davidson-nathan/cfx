@@ -1,19 +1,27 @@
 # Using CFX from Python
 
-## Install with pip from GitHub
+## Install with pip
 
-Use Python 3.9 or later in a virtual environment. Installing from GitHub
-requires Git, a POSIX shell (`sh`), CMake 3.16 or later, and a C17 compiler.
+Use Python 3.9 or later in a virtual environment. Install the wheel for your
+platform, replacing `FILE.whl` with its filename.
 
 ```sh
 python -m venv .venv
 . .venv/bin/activate
-python -m pip install "cfx @ git+https://github.com/nathansandev/cfx.git@v0.2.0#subdirectory=bindings/python"
+python -m pip install ./FILE.whl
 ```
 
-In PowerShell, activate with `.\.venv\Scripts\Activate.ps1`. To skip compilation,
-download a wheel for your platform from [GitHub Releases](https://github.com/nathansandev/cfx/releases)
-and run `python -m pip install ./FILE.whl` with the downloaded filename.
+In PowerShell, activate with `.\.venv\Scripts\Activate.ps1`.
+
+## Install from Git
+
+Building from Git requires Git, a POSIX shell (`sh`), CMake 3.16 or later,
+and a C17 compiler.
+
+```sh
+python -m pip install "cfx @ git+https://github.com/davidson-nathan/cfx.git@v0.2.0#subdirectory=bindings/python"
+```
+
 Both installation methods include the native runtime required by the package.
 
 ```python

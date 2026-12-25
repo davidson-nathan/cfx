@@ -13,6 +13,7 @@ endif()
 # Prevent c/CMakeLists.txt from registering its test targets or writing
 # file-tests/ when this project builds the native module.
 set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "Link CFX into the standalone Node addon" FORCE)
 
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../../c
                  ${CMAKE_CURRENT_BINARY_DIR}/cfx-c)

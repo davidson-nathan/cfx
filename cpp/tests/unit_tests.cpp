@@ -6,6 +6,7 @@
 #undef NDEBUG
 #endif
 #include <cassert>
+#include <cfenv>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -184,6 +185,26 @@ int main() {
 
   auto underflow = parse_text("x = 1e-400\n", cfx_options);
   assert(!underflow && underflow.error_value().category == error_category::float_underflow);
+
+#if defined(__APPLE__) || defined(CFX_TEST_LIBC_FLOAT)
+  // The libc conversion path must preserve the caller's rounding environment.
+  std::fenv_t environment;
+  assert(std::fegetenv(&environment) == 0);
+  assert(std::fesetround(FE_UPWARD) == 0);
+  const int exceptions = std::fetestexcept(FE_ALL_EXCEPT);
+  auto rounded = parse_text(
+      "fraction = 3.14\ntie = 1.00000000000000011102230246251565404236316680908203125\n",
+      cfx_options);
+  assert(rounded);
+  assert(std::fegetround() == FE_UPWARD);
+  assert(std::fetestexcept(FE_ALL_EXCEPT) == exceptions);
+  assert(rounded.value().lookup("tie").as_double().value() == 1.0);
+  auto rounded_text = encode(rounded.value(), cfx_options);
+  assert(rounded_text && rounded_text.value() == "fraction = 3.14\ntie = 1.0\n");
+  assert(std::fegetround() == FE_UPWARD);
+  assert(std::fetestexcept(FE_ALL_EXCEPT) == exceptions);
+  assert(std::fesetenv(&environment) == 0);
+#endif
 
   auto exact_float = parse_text("x: float = 9007199254740994\n", cfx_options);
   assert(exact_float);

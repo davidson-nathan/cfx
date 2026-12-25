@@ -5,7 +5,7 @@ import (
 	"log"
 	"os"
 
-	"github.com/nathansandev/cfx/go"
+	"github.com/davidson-nathan/cfx/go"
 )
 
 func main() {

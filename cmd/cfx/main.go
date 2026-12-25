@@ -9,9 +9,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/nathansandev/cfx/cmd/cfx/config"
-	"github.com/nathansandev/cfx/cmd/cfx/query"
-	cfx "github.com/nathansandev/cfx/go"
+	"github.com/davidson-nathan/cfx/cmd/cfx/config"
+	"github.com/davidson-nathan/cfx/cmd/cfx/query"
+	cfx "github.com/davidson-nathan/cfx/go"
 )
 
 const rootUsage = `Usage: cfx COMMAND [OPTIONS]

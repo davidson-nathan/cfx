@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/nathansandev/cfx/cmd/cfx/config"
-	"github.com/nathansandev/cfx/cmd/cfx/query"
-	cfx "github.com/nathansandev/cfx/go"
+	"github.com/davidson-nathan/cfx/cmd/cfx/config"
+	"github.com/davidson-nathan/cfx/cmd/cfx/query"
+	cfx "github.com/davidson-nathan/cfx/go"
 )
 
 // diffLimits bounds comparison work and the number of reported changes.

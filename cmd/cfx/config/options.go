@@ -1,7 +1,7 @@
 package config
 
 import (
-	cfx "github.com/nathansandev/cfx/go"
+	cfx "github.com/davidson-nathan/cfx/go"
 )
 
 // Limits mirrors the finite CFX resource limits consumed by parse and marshal.

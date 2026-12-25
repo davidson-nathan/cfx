@@ -8,9 +8,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/nathansandev/cfx/cmd/cfx/config"
-	"github.com/nathansandev/cfx/cmd/cfx/query"
-	cfx "github.com/nathansandev/cfx/go"
+	"github.com/davidson-nathan/cfx/cmd/cfx/config"
+	"github.com/davidson-nathan/cfx/cmd/cfx/query"
+	cfx "github.com/davidson-nathan/cfx/go"
 )
 
 const validateUsage = `Usage: cfx validate [--mode MODE] [--json] [--limit input-bytes=VALUE] [PATH]

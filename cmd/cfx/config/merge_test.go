@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nathansandev/cfx/cmd/cfx/query"
+	"github.com/davidson-nathan/cfx/cmd/cfx/query"
 )
 
 func mergeDoc(root query.Value, assertions map[string]string) *Document {

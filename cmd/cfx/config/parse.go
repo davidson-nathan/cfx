@@ -5,7 +5,7 @@ import (
 	"io"
 	"strings"
 
-	cfx "github.com/nathansandev/cfx/go"
+	cfx "github.com/davidson-nathan/cfx/go"
 )
 
 // ParseFile reads path through the public CFX ParseFile API and adapts the

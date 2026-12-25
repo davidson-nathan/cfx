@@ -21,7 +21,7 @@ def release_version():
             ).strip()
         except (OSError, subprocess.CalledProcessError):
             return "0.0.0.dev0"
-    return tag[1:] if re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag) else "0.0.0.dev0"
+    return tag[1:] if re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?", tag) else "0.0.0.dev0"
 
 
 class NativeBuild(build_py):

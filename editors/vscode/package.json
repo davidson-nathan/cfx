@@ -7,9 +7,11 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/nathansandev/cfx.git",
+    "url": "https://github.com/davidson-nathan/cfx.git",
     "directory": "editors/vscode"
   },
+  "homepage": "https://github.com/davidson-nathan/cfx/tree/main/editors/vscode",
+  "bugs": { "url": "https://github.com/davidson-nathan/cfx/issues" },
   "engines": {
     "vscode": "^1.85.0"
   },

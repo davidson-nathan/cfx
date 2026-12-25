@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/nathansandev/cfx/cmd/cfx/query"
-	cfx "github.com/nathansandev/cfx/go"
+	"github.com/davidson-nathan/cfx/cmd/cfx/query"
+	cfx "github.com/davidson-nathan/cfx/go"
 )
 
 // CheckRepresentable reports whether v can be emitted in format without

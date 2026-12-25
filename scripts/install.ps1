@@ -288,7 +288,7 @@ try {
         )
     }
     $asset = "cfx-windows-$architecture.zip"
-    $url = "https://github.com/nathansandev/cfx/releases/latest/download/$asset"
+    $url = "https://github.com/davidson-nathan/cfx/releases/latest/download/$asset"
     $bin = Join-Path $Prefix 'bin'
     $icon = Join-Path $Prefix 'share\cfx\icons\cfx-file.ico'
     $extensionKey = 'HKCU:\Software\Classes\.cfx'

@@ -13,7 +13,7 @@ npm install @nathansan/cfx
 Requires Node.js 20 or later. The package supports ES modules and CommonJS
 and includes TypeScript declarations for both entry points.
 
-See the [JavaScript and TypeScript guide](https://github.com/nathansandev/cfx/blob/main/docs/using-in-javascript.md)
+See the [JavaScript and TypeScript guide](../../docs/using-in-javascript.md)
 for TypeScript examples.
 
 ## Native requirements
@@ -89,4 +89,4 @@ File parsers infer the format from the extension. For in-memory input, specify
 and `render()` for edits that retain the source layout. Call `close()` when
 you finish using a document to release native resources.
 
-[Language specification](https://github.com/nathansandev/cfx/blob/main/docs/cfx-language-specification.md) · [Report an issue](https://github.com/nathansandev/cfx/issues)
+[Language specification](../../docs/cfx-language-specification.md) · [Report an issue](https://github.com/davidson-nathan/cfx/issues)

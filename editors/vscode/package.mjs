@@ -1,4 +1,4 @@
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,7 +33,9 @@ const output = resolve(option("--out", resolve(root, "build/packages/vscode", ta
 mkdirSync(dirname(output), { recursive: true });
 const staging = resolve(root, "build/staging/vscode");
 mkdirSync(staging, { recursive: true });
-const stage = mkdtempSync(resolve(staging, target + "-"));
+const work = mkdtempSync(resolve(staging, target + "-"));
+const stage = resolve(work, "extension");
+mkdirSync(stage);
 try {
   for (const entry of [".vscodeignore", "README.md", "LICENSE", "out",
     "language-configuration.json", "snippets", "syntaxes"]) {
@@ -58,8 +60,13 @@ try {
   writeFileSync(resolve(stage, "package.json"), JSON.stringify(manifest, null, 2) + "\n");
   const binary = resolve(stage, "bin", platform.executable);
   mkdirSync(dirname(binary));
-  execFileSync("sh", ["tools/generate-version.sh", "go"], { cwd: root, stdio: "inherit", env: versionEnv });
-  execFileSync("go", ["build", "-trimpath", "-tags", "cfx_version_generated",
+  // Supply the generated version through a Go overlay so packaging never
+  // overwrites an existing generated file in the checkout.
+  const generated = resolve(work, "version_generated.go");
+  writeFileSync(generated, `//go:build cfx_version_generated\n\npackage cfx\n\nfunc Version() string { return ${JSON.stringify(version)} }\n`);
+  const overlay = resolve(work, "overlay.json");
+  writeFileSync(overlay, JSON.stringify({ Replace: { [resolve(root, "go/version_generated.go")]: generated } }));
+  execFileSync("go", ["build", "-overlay", overlay, "-trimpath", "-tags", "cfx_version_generated",
     "-ldflags=-s -w", "-o", binary, "./cmd/cfx"], {
     cwd: root, stdio: "inherit",
     env: { ...versionEnv, CGO_ENABLED: "0", GOOS: platform.goos, GOARCH: platform.goarch },
@@ -81,5 +88,5 @@ try {
     cwd: stage, stdio: "inherit", env: versionEnv,
   });
 } finally {
-  rmSync(stage, { recursive: true, force: true });
+  console.log(`VS Code packaging files retained at ${work}`);
 }

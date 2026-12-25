@@ -6,8 +6,8 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/nathansandev/cfx/cmd/cfx/query"
-	cfx "github.com/nathansandev/cfx/go"
+	"github.com/davidson-nathan/cfx/cmd/cfx/query"
+	cfx "github.com/davidson-nathan/cfx/go"
 )
 
 // Document is the query-facing semantic view of one parsed configuration.

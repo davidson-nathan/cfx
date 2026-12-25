@@ -1,3 +1,3 @@
-module github.com/nathansandev/cfx
+module github.com/davidson-nathan/cfx
 
 go 1.21

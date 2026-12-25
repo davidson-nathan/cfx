@@ -7,10 +7,10 @@ In your application directory, initialize a module with
 Then add CFX with Go modules:
 
 ```sh
-go get github.com/nathansandev/cfx/go@v0.2.0
+go get github.com/davidson-nathan/cfx/go@v0.2.0
 ```
 
-Import `github.com/nathansandev/cfx/go` as package `cfx`. Save the
+Import `github.com/davidson-nathan/cfx/go` as package `cfx`. Save the
 [parsing example](#parse-configuration-from-memory) as `main.go` and run
 `go run .`.
 
@@ -26,7 +26,7 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/nathansandev/cfx/go"
+	"github.com/davidson-nathan/cfx/go"
 )
 
 func main() {
@@ -62,7 +62,7 @@ its root table. With the file above, `loadPort("settings.cfx")` returns `8080`.
 import (
 	"fmt"
 
-	"github.com/nathansandev/cfx/go"
+	"github.com/davidson-nathan/cfx/go"
 )
 
 func loadPort(path string) (int64, error) {
@@ -104,7 +104,7 @@ port  = 8080 # HTTP listener
 ```
 
 ```go
-import "github.com/nathansandev/cfx/go"
+import "github.com/davidson-nathan/cfx/go"
 
 func renderServicePort(path string, port int64) ([]byte, error) {
 	source, err := cfx.ParseSyntaxFile(path, cfx.Options{Mode: cfx.ModeCfx})

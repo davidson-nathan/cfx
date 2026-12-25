@@ -10,6 +10,11 @@ requires-python = ">=3.9"
 license = { file = "LICENSE" }
 dependencies = []
 
+[project.urls]
+Homepage = "https://github.com/davidson-nathan/cfx/tree/main/bindings/python"
+Repository = "https://github.com/davidson-nathan/cfx"
+Issues = "https://github.com/davidson-nathan/cfx/issues"
+
 [tool.setuptools]
 package-dir = { "" = "src" }
 

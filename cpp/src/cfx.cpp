@@ -3,9 +3,12 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cfenv>
+#include <cfloat>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iterator>
@@ -17,14 +20,44 @@
 #include <system_error>
 #include <utility>
 
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(CFX_TEST_LIBC_FLOAT)
 #include <locale.h>
-#include <stdlib.h>
 #endif
 
 namespace cfx {
 
 namespace {
+
+#if defined(__APPLE__) || defined(CFX_TEST_LIBC_FLOAT)
+// Older Apple libc++ versions lack floating-point charconv. Keep libc
+// conversion independent of the caller's locale and rounding environment.
+class numeric_conversion {
+ public:
+  numeric_conversion() {
+    held_ = std::feholdexcept(&environment_) == 0;
+    if (!held_) return;
+    locale_ = newlocale(LC_NUMERIC_MASK, "C", nullptr);
+    if (!locale_) return;
+    previous_ = uselocale(locale_);
+    valid_ = previous_ && std::fesetround(FE_TONEAREST) == 0;
+  }
+  numeric_conversion(const numeric_conversion&) = delete;
+  numeric_conversion& operator=(const numeric_conversion&) = delete;
+  ~numeric_conversion() {
+    if (previous_) uselocale(previous_);
+    if (locale_) freelocale(locale_);
+    if (held_) std::fesetenv(&environment_);
+  }
+  explicit operator bool() const { return valid_; }
+
+ private:
+  std::fenv_t environment_{};
+  locale_t locale_{};
+  locale_t previous_{};
+  bool held_ = false;
+  bool valid_ = false;
+};
+#endif
 
 struct limits {
   std::int64_t input_bytes;
@@ -1490,17 +1523,15 @@ class cfx_parser {
     const auto exponent_marker = text.find_first_of("eE");
     const auto mantissa = text.substr(0, exponent_marker);
     const bool nonzero = mantissa.find_first_of("123456789") != std::string_view::npos;
-#ifdef __APPLE__
-    // Apple libc++ lacks the floating-point from_chars overload.
-    const std::string terminated(text);
-    const locale_t locale = newlocale(LC_NUMERIC_MASK, "C", nullptr);
-    if (!locale) {
+#if defined(__APPLE__) || defined(CFX_TEST_LIBC_FLOAT)
+    const numeric_conversion conversion;
+    if (!conversion) {
       return positioned<value>(error_category::invalid_number, source_, offset,
                                "cannot create numeric locale");
     }
+    const std::string terminated(text);
     char* end = nullptr;
-    output = strtod_l(terminated.c_str(), &end, locale);
-    freelocale(locale);
+    output = std::strtod(terminated.c_str(), &end);
     if (end != terminated.c_str() + terminated.size()) {
       return positioned<value>(error_category::invalid_number, source_, offset, "invalid number");
     }
@@ -2521,10 +2552,31 @@ std::string format_ini_scalar(std::string_view text) {
 std::string format_float(double input) {
   if (input == 0.0) return std::signbit(input) ? "-0.0" : "0.0";
   char buffer[128]{};
+#if defined(__APPLE__) || defined(CFX_TEST_LIBC_FLOAT)
+  const numeric_conversion conversion;
+  if (!conversion) return {};
+  // Find the shortest decimal representation that round-trips to the
+  // original binary64 value, as in the C implementation.
+  std::size_t best = sizeof(buffer);
+  for (int precision = 1; precision <= DBL_DECIMAL_DIG; ++precision) {
+    char candidate[128]{};
+    const int length = std::snprintf(candidate, sizeof(candidate), "%.*g", precision, input);
+    if (length <= 0 || static_cast<std::size_t>(length) >= best) continue;
+    char* end = nullptr;
+    const double parsed = std::strtod(candidate, &end);
+    if (end == candidate + length && std::memcmp(&parsed, &input, sizeof(input)) == 0) {
+      best = static_cast<std::size_t>(length);
+      std::memcpy(buffer, candidate, best + 1);
+    }
+  }
+  if (best == sizeof(buffer)) return {};
+  std::string raw(buffer);
+#else
   const auto converted = std::to_chars(std::begin(buffer), std::end(buffer), input,
                                        std::chars_format::general);
   if (converted.ec != std::errc{}) return {};
   std::string raw(buffer, converted.ptr);
+#endif
   std::string sign;
   if (!raw.empty() && raw.front() == '-') {
     sign = "-";

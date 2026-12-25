@@ -5,8 +5,8 @@
   "type": "module",
   "description": "Parse, edit, and serialize CFX, INI, and CONF files in Node.js with TypeScript types and comment-preserving edits.",
   "keywords": ["cfx", "configuration", "ini", "conf", "parser", "node-api", "typescript"],
-  "homepage": "https://github.com/nathansandev/cfx/tree/main/bindings/javascript",
-  "bugs": { "url": "https://github.com/nathansandev/cfx/issues" },
+  "homepage": "https://github.com/davidson-nathan/cfx/tree/main/bindings/javascript",
+  "bugs": { "url": "https://github.com/davidson-nathan/cfx/issues" },
   "license": "Apache-2.0",
   "main": "./src/index.cjs",
   "types": "./types/index.d.cts",
@@ -41,7 +41,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/nathansandev/cfx.git",
+    "url": "git+https://github.com/davidson-nathan/cfx.git",
     "directory": "bindings/javascript"
   },
   "publishConfig": {

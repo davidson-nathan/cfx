@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/nathansandev/cfx/cmd/cfx/internal/fixtures"
-	cfx "github.com/nathansandev/cfx/go"
+	"github.com/davidson-nathan/cfx/cmd/cfx/internal/fixtures"
+	cfx "github.com/davidson-nathan/cfx/go"
 )
 
 func TestFormatGolden(t *testing.T) {

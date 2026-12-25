@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	cfx "github.com/nathansandev/cfx/go"
+	cfx "github.com/davidson-nathan/cfx/go"
 )
 
 // ErrorKind classifies adapter and mode failures. CFX parse and marshal errors

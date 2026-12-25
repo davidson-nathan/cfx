@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nathansandev/cfx/cmd/cfx/config"
+	"github.com/davidson-nathan/cfx/cmd/cfx/config"
 )
 
 func TestMergeCLI(t *testing.T) {

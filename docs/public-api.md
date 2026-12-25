@@ -63,7 +63,7 @@ calling `value()` or `error_value()`. [Using CFX from C++](using-in-cpp.md) ·
 
 ## Go
 
-Import `github.com/nathansandev/cfx/go` as package `cfx`. Use `ParseBytes` or
+Import `github.com/davidson-nathan/cfx/go` as package `cfx`. Use `ParseBytes` or
 `ParseReader` to inspect values, `Unmarshal` to decode into Go data, or
 `ParseSyntaxBytes` to retain source for editing. Use `go doc` in your project
 for complete signatures, exported fields, and constants.

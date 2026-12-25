@@ -2,9 +2,8 @@
 
 ## Install the SDK
 
-Follow the [SDK installation instructions](../README.md#install) or extract
-the matching [GitHub release archive](https://github.com/nathansandev/cfx/releases)
-into a prefix of your choice. After defining your `app` target in CMake, add
+Follow the [SDK installation instructions](../README.md#native-sdk).
+After defining your `app` target in CMake, add
 
 ```cmake
 find_package(CFXC CONFIG REQUIRED)

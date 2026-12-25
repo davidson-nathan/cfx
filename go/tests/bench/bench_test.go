@@ -16,7 +16,7 @@ import (
 	"strings"
 	"testing"
 
-	cfx "github.com/nathansandev/cfx/go"
+	cfx "github.com/davidson-nathan/cfx/go"
 )
 
 // The sinks keep results observable so the compiler cannot discard a call.

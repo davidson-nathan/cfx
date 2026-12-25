@@ -25,7 +25,9 @@ jobs:
           - os: ubuntu-24.04
             name: Ubuntu
           - os: macos-26
-            name: macOS
+            name: macOS Apple silicon
+          - os: macos-26-intel
+            name: macOS Intel
           - os: windows-2022
             name: Windows
     uses: ./.github/workflows/test-cross-language.yml

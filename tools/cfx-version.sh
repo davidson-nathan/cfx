@@ -33,6 +33,13 @@ is_release_tag() {
   is_number "$major" && is_number "$minor" && is_number "$patch"
 }
 
+is_preview_tag() {
+  case "$1" in *[!0-9A-Za-z.-]*) return 1 ;; esac
+  number='(0|[1-9][0-9]*)'
+  identifier='(0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)'
+  printf '%s\n' "$1" | grep -Eq "^v$number\\.$number\\.$number-$identifier(\\.$identifier)*$"
+}
+
 write_watch_paths() {
   git -C "$REPO_ROOT" ls-files --cached 2>/dev/null |
     while IFS= read -r path; do printf '%s/%s\n' "$REPO_ROOT" "$path"; done
@@ -90,17 +97,18 @@ if [ "${CFX_VERSION_COMMIT+x}" = x ] || [ "${CFX_VERSION_TAG+x}" = x ] ||
     exit 2
   esac
   commit=$(printf '%s' "$commit" | cut -c 1-12 | tr '[:upper:]' '[:lower:]')
-  if is_release_tag "$tag"; then
+  if is_release_tag "$tag" || is_preview_tag "$tag"; then
     numeric=${tag#v}
+    numeric=${numeric%%-*}
     case "$distance" in ''|*[!0-9]*)
       printf '%s\n' 'cfx-version: CFX_VERSION_DISTANCE must be a nonnegative integer' >&2
       exit 2
       ;;
     esac
     if [ "$distance" -eq 0 ] && [ "$dirty" -eq 0 ]; then
-      version=$numeric
+      version=${tag#v}
     else
-      version="$numeric-dev.$distance+g$commit"
+      version="${tag#v}-dev.$distance+g$commit"
       [ "$dirty" -eq 0 ] || version="$version.dirty"
     fi
   else
