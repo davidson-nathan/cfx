@@ -178,6 +178,5 @@ documents are live and keeps the instance valid.
 | Values | `Mode`, `ValueKind`, `Value`, `valueEqual`, `documentEqual`, and the `CfxValue` discriminated union |
 | Errors | `Status`, `ErrorCategory`, `CfxError` and focused subclasses such as `CfxParseError`, `CfxStaleRevisionError`, and `CfxAddonLoadError` |
 
-Node executes one JavaScript thread per Isolate or worker, and the addon keeps
-no mutable global state. See the [C ABI specification](c-abi-specification.md)
-for ownership and lifetime rules.
+See the [C ABI specification](c-abi-specification.md) for ownership and
+lifetime rules.

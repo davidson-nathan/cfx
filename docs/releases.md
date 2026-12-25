@@ -4,6 +4,8 @@ CFX releases provide SDK archives, Python wheels, an npm package, VS Code
 extensions, and checksums. Choose the archive and extension that match your
 platform and processor architecture.
 
+## SDK archives
+
 | Platform | SDK archive | VS Code target |
 | --- | --- | --- |
 | Ubuntu Linux x64 | `cfx-ubuntu-x86_64.tar.gz` | `linux-x64` |
@@ -24,7 +26,9 @@ Release downloads include `SHA256SUMS`. Verify the downloaded archive against
 this file before extracting it. The installers do not verify release checksums
 automatically.
 
-For installation, see the [SDK guide](../README.md#install).
+For installation, see the [SDK guide](../README.md#native-sdk).
+
+## Packages and extensions
 
 Install Python wheels with `python -m pip install ./FILE.whl`, using the wheel
 for your platform. Linux wheels are built on Ubuntu 24.04 and do not guarantee

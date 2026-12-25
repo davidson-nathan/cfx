@@ -78,14 +78,14 @@ Choose a language guide for setup and examples. The Git commands below target
 `v0.2.0`. Check [GitHub Releases](https://github.com/nathansandev/cfx/releases)
 for a published tag that includes your package.
 
-| Language guide | Installation | Source |
-| --- | --- | --- |
-| [C17](docs/using-in-c.md) | Install the [SDK](#native-sdk) and link `cfx::c` with CMake. | [C](c/) |
-| [C++20](docs/using-in-cpp.md) | Install the [SDK](#native-sdk) and link `cfx::cpp` with CMake. | [C++](cpp/) |
-| [Go 1.21+](docs/using-in-go.md) | `go get github.com/nathansandev/cfx/go@v0.2.0` | [Go](go/) |
-| [Rust 2021](docs/using-in-rust.md) | `cargo add cfx --git https://github.com/nathansandev/cfx.git --tag v0.2.0` | [Rust](rust/) |
-| [Python 3.9+](docs/using-in-python.md) | Install a [release wheel](https://github.com/nathansandev/cfx/releases) or [build from Git](#python-from-git). | [Python](bindings/python/) |
-| [JavaScript / TypeScript](docs/using-in-javascript.md) (Node.js 20+) | `npm install @nathansan/cfx` | [Node.js](bindings/javascript/) |
+| Language guide | Installation |
+| --- | --- |
+| [C17](docs/using-in-c.md) | Install the [SDK](#native-sdk) and link `cfx::c` with CMake. |
+| [C++20](docs/using-in-cpp.md) | Install the [SDK](#native-sdk) and link `cfx::cpp` with CMake. |
+| [Go 1.21+](docs/using-in-go.md) | `go get github.com/nathansandev/cfx/go@v0.2.0` |
+| [Rust 2021](docs/using-in-rust.md) | `cargo add cfx --git https://github.com/nathansandev/cfx.git --tag v0.2.0` |
+| [Python 3.9+](docs/using-in-python.md) | Install a [release wheel](https://github.com/nathansandev/cfx/releases) or [build from Git](#python-from-git). |
+| [JavaScript / TypeScript](docs/using-in-javascript.md) (Node.js 20+) | `npm install @nathansan/cfx` |
 
 C, C++, Go, and Rust each have a native implementation. Python and the
 [npm package](https://www.npmjs.com/package/@nathansan/cfx) use the C parser
@@ -178,9 +178,8 @@ Open a `.cfx` file for syntax highlighting, completions, and snippets.
 Run **CFX: Validate Document** to check the file with the bundled `cfx`,
 or **Format Document** to normalize spacing.
 
-See the [extension guide](editors/vscode/README.md) for examples,
-[release guide](docs/releases.md) for offline VSIX installation, and
-[development guide](editors/vscode/DEVELOPMENT.md) for local builds.
+See the [extension guide](editors/vscode/README.md) for examples and the
+[release guide](docs/releases.md) for offline VSIX installation.
 
 ## Build and test
 

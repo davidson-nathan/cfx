@@ -4,6 +4,20 @@
 configuration values. CONF and INI assignments contain strings.
 CFX assignments can also contain numbers, Booleans, nulls, arrays, and tables.
 
+## Contents
+
+- [Install](#install)
+- [Quickstart](#quickstart)
+- [Invocation](#invocation)
+- [Validation](#validation)
+- [Set and delete](#set-and-delete)
+- [Resource limits](#resource-limits)
+- [Query language](#query-language)
+- [Examples](#examples)
+- [Formatting](#formatting)
+- [Semantic diff](#semantic-diff)
+- [Merge](#merge)
+
 ## Install
 
 Install the current release with the platform installer described in the
@@ -49,11 +63,6 @@ The default query is `.`. Omit the path or pass `-` to read from standard input.
 | `-e`, `--exit-status` | Return status 1 when the query produces no results or its final result is false or null. |
 | `cfx --version` | Print the CFX version embedded when `cfx` was built. |
 | `-h`, `--help` | Show command-line help. |
-
-The version comes from the generated CFX version source, so it works when Go
-VCS stamping is disabled with `-buildvcs=false`. For example, a clean build at
-tag `v1.4.0` prints `cfx 1.4.0`; a build three commits after that tag with local
-changes prints `cfx 1.4.0-dev.3+g1a2b3c4d5e6.dirty`.
 
 ## Validation
 
@@ -395,7 +404,7 @@ result before writing to standard output.
 
 ## Examples
 
-The Go tests check the output of these commands.
+The following examples show queries and their output.
 
 ```sh
 printf '%s\n' 'enabled = true' | cfx query --mode cfx '{enabled: .enabled}'

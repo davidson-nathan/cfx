@@ -1,6 +1,8 @@
 # CFX for Node.js
 
-Read and edit **CFX (Config Format eXtended)**, INI, and CONF files from JavaScript or TypeScript. Use typed values to read application settings, or update individual fields while preserving comments and formatting.
+Read and edit **CFX (Config Format eXtended)**, INI, and CONF files from
+JavaScript or TypeScript. Update individual fields while preserving comments
+and formatting.
 
 ## Install
 
@@ -8,19 +10,11 @@ Read and edit **CFX (Config Format eXtended)**, INI, and CONF files from JavaScr
 npm install @nathansan/cfx
 ```
 
-Requires Node.js 20 or later. The package includes TypeScript declarations and supports both ES modules and CommonJS.
+Requires Node.js 20 or later. The package supports ES modules and CommonJS
+and includes TypeScript declarations for both entry points.
 
-TypeScript uses the same package. It ships declarations for both the ES module and CommonJS entry points, so there is no separate TypeScript package and no second native module.
-
-| Package version | Bundled native modules |
-| --- | --- |
-| 0.1.0 | Linux x64 with glibc |
-| 0.2.0 | Linux x64 and ARM64, macOS Intel and Apple silicon, Windows x64 |
-| 0.3.0 | Linux x64 and ARM64 (glibc), macOS Intel and Apple silicon, Windows x64 |
-
-On these platforms, npm installs the native module with the package.
 See the [JavaScript and TypeScript guide](https://github.com/nathansandev/cfx/blob/main/docs/using-in-javascript.md)
-for a TypeScript example and source build instructions.
+for TypeScript examples.
 
 ## Native requirements
 
@@ -33,17 +27,12 @@ The native addon uses Node-API and loads the prebuilt binary for your platform.
 | `darwin-x64`, `darwin-arm64` | Supported |
 | `win32-x64` | Supported |
 | `win32-arm64` | Installs but is unsupported |
-| Custom builds | Set `CFX_NODE_ADDON_PATH` to a compatible addon |
-
-The Linux baseline is `GLIBC_2.14`, the highest versioned glibc symbol the addon
-requires, measured with `objdump -T` on the built addon. Release verification
-gates the prebuilt binaries against the same value.
 
 ## Read a configuration file
 
 Given a file named `service.cfx` with these settings,
 
-```ini
+```cfx
 [server]
 host = "localhost"
 port = 8080
@@ -83,7 +72,7 @@ try {
 
 The rendered text keeps the original comment.
 
-```ini
+```cfx
 # Local server
 port = 9090
 ```
@@ -95,6 +84,9 @@ port = 9090
 | File path | `parseFile` | `parseSyntaxFile` |
 | String or Uint8Array | `parseBytes` | `parseSyntaxBytes` |
 
-File parsers infer the format from the extension. For in-memory input, specify `Mode.CFX`, `Mode.INI`, or `Mode.CONF`. Use `encode()` for normalized output and `render()` for edits that retain the source layout. Call `close()` when you finish using a document to release native resources.
+File parsers infer the format from the extension. For in-memory input, specify
+`Mode.CFX`, `Mode.INI`, or `Mode.CONF`. Use `encode()` for normalized output
+and `render()` for edits that retain the source layout. Call `close()` when
+you finish using a document to release native resources.
 
 [Language specification](https://github.com/nathansandev/cfx/blob/main/docs/cfx-language-specification.md) · [Report an issue](https://github.com/nathansandev/cfx/issues)

@@ -136,7 +136,7 @@ numbers or booleans.
 | `cfx.types` | `Mode`, `ValueKind`, `Limits`, `Value`, `value_equal`, `document_equal` |
 | `cfx.errors` | `Status`, `ErrorCategory`, `Position`, `CfxError`, focused subclasses such as `CfxParseError`, `CfxStaleRevisionError`, and `CfxLibraryLoadError` |
 
-Every `Instance` serializes C ABI calls with a per-instance `threading.RLock`.
+Each `Instance` serializes calls to the C ABI.
 `Instance.close()` raises `CfxAbiMisuseError` while child documents are live and
 keeps the instance valid. Documents also support context managers and release
 their private instance when standalone.
