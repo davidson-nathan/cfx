@@ -23,7 +23,10 @@ function argument(name) {
   return undefined;
 }
 
-const buildDir = resolve(argument("build-dir") ?? resolve(scriptDir, "../../../build/javascript/native"));
+const buildDir = resolve(
+  argument("build-dir") ??
+    resolve(scriptDir, "../../../build/javascript/native"),
+);
 
 function nodeIncludeDir() {
   const candidates = [];
@@ -76,6 +79,8 @@ try {
   }
   process.stdout.write(`${addon}\n`);
 } catch (error) {
-  process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+  process.stderr.write(
+    `${error instanceof Error ? error.message : String(error)}\n`,
+  );
   process.exitCode = 1;
 }

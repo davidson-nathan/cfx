@@ -2,21 +2,31 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import {
-  CfxError,
-  Mode,
-  Status,
-  Value,
-  parseBytes,
-  parseSyntaxBytes,
-} from "../src/index.mjs";
+const api =
+  process.env.CFX_TEST_WASM === "1"
+    ? await import("../wasm-dist/index.mjs")
+    : await import("../src/index.mjs");
+if (process.env.CFX_TEST_WASM === "1") {
+  await api.init({
+    wasmBinary: readFileSync(
+      new URL("../wasm-dist/binding.wasm", import.meta.url),
+    ),
+  });
+}
+const { CfxError, Mode, Status, Value, parseBytes, parseSyntaxBytes } = api;
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const specRoot = join(repoRoot, "tests", "fixtures", "spec");
 const languages = ["conf", "ini", "cfx"];
 const categories = ["valid", "invalid", "canonical", "lossless", "limits"];
 const extensions = { conf: ".conf", ini: ".ini", cfx: ".cfx" };
-const companions = ["expected.error", "expected.output", "expected.values", "limits", "changes"];
+const companions = [
+  "expected.error",
+  "expected.output",
+  "expected.values",
+  "limits",
+  "changes",
+];
 const limitNames = {
   "input-bytes": "inputBytes",
   "nesting-depth": "nestingDepth",
@@ -51,7 +61,8 @@ function discover(directory, extension) {
     if (!statSync(join(directory, name)).isFile()) continue;
     if (name.endsWith(extension)) continue;
     const companion = companions.find((suffix) => name.endsWith(`.${suffix}`));
-    if (!companion) problems.push(`unknown fixture file: ${join(directory, name)}`);
+    if (!companion)
+      problems.push(`unknown fixture file: ${join(directory, name)}`);
     else if (!known.has(name.slice(0, -(companion.length + 1)))) {
       problems.push(`unpaired companion file: ${join(directory, name)}`);
     }
@@ -83,7 +94,16 @@ function expectedError(path) {
     const index = line.indexOf("=");
     if (index < 0) continue;
     const name = line.slice(0, index);
-    if (["offset", "line", "column", "first_offset", "first_line", "first_column"].includes(name)) {
+    if (
+      [
+        "offset",
+        "line",
+        "column",
+        "first_offset",
+        "first_line",
+        "first_column",
+      ].includes(name)
+    ) {
       values[name] = Number(line.slice(index + 1));
     } else if (name === "category") {
       values.category = line.slice(index + 1);
@@ -95,15 +115,20 @@ function expectedError(path) {
 function checkError(error, path) {
   const expected = expectedError(path);
   if (!(error instanceof CfxError)) return false;
-  const status = expected.category === "resource-limit" ? Status.RESOURCE_LIMIT : Status.PARSE_ERROR;
-  if (error.status !== status || error.category !== expected.category) return false;
+  const status =
+    expected.category === "resource-limit"
+      ? Status.RESOURCE_LIMIT
+      : Status.PARSE_ERROR;
+  if (error.status !== status || error.category !== expected.category)
+    return false;
   if (expected.offset !== undefined) {
     if (!error.position) return false;
     if (
       Number(error.position.offset) !== expected.offset ||
       Number(error.position.line) !== expected.line ||
       Number(error.position.column) !== expected.column
-    ) return false;
+    )
+      return false;
   }
   if (expected.first_offset !== undefined) {
     if (!error.firstPosition) return false;
@@ -111,7 +136,8 @@ function checkError(error, path) {
       Number(error.firstPosition.offset) !== expected.first_offset ||
       Number(error.firstPosition.line) !== expected.first_line ||
       Number(error.firstPosition.column) !== expected.first_column
-    ) return false;
+    )
+      return false;
   }
   return true;
 }
@@ -128,14 +154,18 @@ function compareValue(target, kind, pointer, literal) {
     case "integer":
       return value.kind === "integer" && value.value === BigInt(literal || "0");
     case "float":
-      return value.kind === "float" && value.floatBits === BigInt(literal || "0");
+      return (
+        value.kind === "float" && value.floatBits === BigInt(literal || "0")
+      );
     case "assertion":
       return value.assertion === literal;
     case "string": {
       const source = `item = ${literal ?? '""'}\n`;
       const parsed = parseBytes(source, Mode.CFX);
       try {
-        return value.kind === "string" && value.value === parsed.lookup("item").value;
+        return (
+          value.kind === "string" && value.value === parsed.lookup("item").value
+        );
       } finally {
         parsed.close();
       }
@@ -160,7 +190,9 @@ function changeValue(kind, literal) {
   if (kind === "null") return Value.null();
   if (kind === "string") {
     const text = literal ?? '""';
-    return Value.string(text.startsWith('"') && text.endsWith('"') ? text.slice(1, -1) : text);
+    return Value.string(
+      text.startsWith('"') && text.endsWith('"') ? text.slice(1, -1) : text,
+    );
   }
   if (kind === "integer") return Value.integer(BigInt(literal || "0"));
   if (kind === "float") return Value.float(Number(literal || "0"));
@@ -179,10 +211,18 @@ function applyChanges(document, path) {
         document.replaceScalar(pointer, changeValue(kind, literal), revision);
         break;
       case "insert-assignment":
-        document.insertAssignment(pointer, changeValue(kind, literal), revision);
+        document.insertAssignment(
+          pointer,
+          changeValue(kind, literal),
+          revision,
+        );
         break;
       case "append-array":
-        document.appendArrayElement(pointer, changeValue(kind, literal), revision);
+        document.appendArrayElement(
+          pointer,
+          changeValue(kind, literal),
+          revision,
+        );
         break;
       case "append-array-entry":
         document.appendArrayTableEntry(pointer, changeValue(kind), revision);

@@ -1,4 +1,10 @@
-import { Instance, Mode, Value, parseBytes, type CfxValue } from "@nathansan/cfx";
+import {
+  Instance,
+  Mode,
+  Value,
+  parseBytes,
+  type CfxValue,
+} from "@nathansan/cfx";
 
 const config = parseBytes("port = 8080\n", Mode.CONF);
 const root: CfxValue = config.root;

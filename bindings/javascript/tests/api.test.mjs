@@ -60,7 +60,8 @@ test("modes are reported", () => {
 test("byte parsers reject AUTO", () => {
   assert.throws(
     () => parseBytes("port = 8080\n", Mode.AUTO),
-    (error) => error instanceof CfxInvalidModeError && error.category === "invalid-mode",
+    (error) =>
+      error instanceof CfxInvalidModeError && error.category === "invalid-mode",
   );
 });
 
@@ -149,14 +150,23 @@ test("float bits preserve signed zero", () => {
   assert.equal(positive.floatBits, 0x0000000000000000n);
   assert.equal(negative.floatBits, 0x8000000000000000n);
   assert.equal(valueEqual(positive, negative), false);
-  assert.equal(Value.fromFloatBits(0x8000000000000000n).floatBits, 0x8000000000000000n);
+  assert.equal(
+    Value.fromFloatBits(0x8000000000000000n).floatBits,
+    0x8000000000000000n,
+  );
   assert.throws(() => Value.float(Number.NaN), CfxArgumentError);
   assert.throws(() => Value.float(Number.POSITIVE_INFINITY), CfxArgumentError);
 });
 
 test("tables compare without key order", () => {
-  const left = Value.table([["a", Value.integer(1n)], ["b", Value.integer(2n)]]);
-  const right = Value.table([["b", Value.integer(2n)], ["a", Value.integer(1n)]]);
+  const left = Value.table([
+    ["a", Value.integer(1n)],
+    ["b", Value.integer(2n)],
+  ]);
+  const right = Value.table([
+    ["b", Value.integer(2n)],
+    ["a", Value.integer(1n)],
+  ]);
   assert.equal(valueEqual(left, right), true);
 });
 
@@ -326,7 +336,10 @@ test("the addon load error names every shipped native target", () => {
 test("CommonJS declarations match the ESM declarations", () => {
   const esm = readFileSync(join(packageRoot, "types", "index.d.ts"), "utf8");
   const cjs = readFileSync(join(packageRoot, "types", "index.d.cts"), "utf8");
-  const esmNamedApi = esm.replace(/\ndeclare const cfx:[\s\S]*?\nexport default cfx;\n?$/, "");
+  const esmNamedApi = esm.replace(
+    /\ndeclare const cfx:[\s\S]*?\nexport default cfx;\n?$/,
+    "",
+  );
   assert.equal(
     cjs.trimEnd(),
     esmNamedApi.trimEnd(),
@@ -334,17 +347,24 @@ test("CommonJS declarations match the ESM declarations", () => {
   );
   for (const name of Object.keys(api)) {
     if (name === "default") continue;
-    const pattern = new RegExp(`export declare (?:class|function|const) ${name}\\b`);
+    const pattern = new RegExp(
+      `export declare (?:class|function|const) ${name}\\b`,
+    );
     assert.match(esm, pattern, `${name} is missing from index.d.ts`);
     assert.match(cjs, pattern, `${name} is missing from index.d.cts`);
   }
 });
 
 test("runtime exports are declared in the TypeScript surface", () => {
-  const declarations = readFileSync(join(packageRoot, "types", "index.d.ts"), "utf8");
+  const declarations = readFileSync(
+    join(packageRoot, "types", "index.d.ts"),
+    "utf8",
+  );
   for (const name of Object.keys(api)) {
     if (name === "default") continue;
-    const pattern = new RegExp(`export declare (?:class|function|const) ${name}\\b`);
+    const pattern = new RegExp(
+      `export declare (?:class|function|const) ${name}\\b`,
+    );
     assert.match(declarations, pattern, `${name} is missing from index.d.ts`);
   }
 });

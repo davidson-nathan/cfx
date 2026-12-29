@@ -83,7 +83,7 @@ Choose a language guide for setup and examples.
 | [Go 1.21+](docs/using-in-go.md) | `go get github.com/davidson-nathan/cfx/go` |
 | [Rust 2021](docs/using-in-rust.md) | `cargo add cfx --git https://github.com/davidson-nathan/cfx.git --tag v0.2.0` |
 | [Python 3.9+](docs/using-in-python.md) | Install a wheel with `python -m pip install ./FILE.whl` or [build from Git](#python-from-git). |
-| [JavaScript / TypeScript](docs/using-in-javascript.md) (Node.js 20+) | `npm install @nathansan/cfx` |
+| [JavaScript / TypeScript](docs/using-in-javascript.md) (Node.js, Bun, Deno, browsers) | `npm install @nathansan/cfx` |
 
 To update the Go dependency, run
 `go get github.com/davidson-nathan/cfx/go@latest`. The current module path
@@ -92,10 +92,9 @@ replacement instructions.
 
 C, C++, Go, and Rust each have a native implementation. Python and the
 [npm package](https://www.npmjs.com/package/@nathansan/cfx) use the C parser
-through the [C ABI](docs/c-abi-specification.md). Both ship their native runtime
-in prebuilt packages. The npm package also includes TypeScript declarations
-for the same API, so JavaScript and TypeScript share one package and one
-native runtime.
+through the [C ABI](docs/c-abi-specification.md). The npm package includes
+native prebuilds and a browser WebAssembly backend, along with TypeScript
+declarations for the same API.
 
 ### Python from Git
 

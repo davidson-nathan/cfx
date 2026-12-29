@@ -49,6 +49,20 @@ for (const platform of targets) {
   }
 }
 for (const dir of ["src", "types"]) cpSync(js + "/" + dir, stage + "/" + dir, { recursive: true });
+const hasWasm = ["index.mjs", "binding.wasm"].every(name => existsSync(resolve(js, "wasm-dist", name)));
+if (process.env.CFX_REQUIRE_WASM === "1" && !hasWasm) {
+  throw new Error("Missing browser bundle. Run npm ci and npm run build:wasm in bindings/javascript.");
+}
+if (hasWasm) {
+  cpSync(js + "/wasm-dist", stage + "/wasm-dist", { recursive: true });
+  mkdirSync(stage + "/wasm");
+  cpSync(js + "/wasm/entry.d.mts", stage + "/wasm/entry.d.mts");
+} else {
+  delete manifest.exports["./wasm"];
+    delete manifest.exports["."].browser;
+  manifest.files = manifest.files.filter(name => !name.startsWith("wasm"));
+}
+
 for (const platform of targets) {
   const relative = "/prebuilds/" + platform + "/cfx_napi.node";
   mkdirSync(resolve(stage, "prebuilds", platform), { recursive: true });
@@ -57,8 +71,10 @@ for (const platform of targets) {
 for (const key of ["private", "scripts", "devDependencies"]) delete manifest[key];
 manifest.version = version;
 // npm evaluates these lists independently. The loader selects the exact pair.
-manifest.os = [...new Set(targets.map((target) => platforms[target].os))];
-manifest.cpu = [...new Set(targets.map((target) => platforms[target].cpu))];
+if (!hasWasm) {
+  manifest.os = [...new Set(targets.map((target) => platforms[target].os))];
+  manifest.cpu = [...new Set(targets.map((target) => platforms[target].cpu))];
+}
 writeFileSync(stage + "/package.json", JSON.stringify(manifest, null, 2));
 cpSync("LICENSE", stage + "/LICENSE");
 cpSync(js + "/README.md", stage + "/README.md");

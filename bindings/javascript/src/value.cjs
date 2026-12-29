@@ -79,7 +79,9 @@ function normalizePath(path) {
     if (text === "") {
       return [];
     }
-    return text.split("/").map((part) => part.replace(/~1/g, "/").replace(/~0/g, "~"));
+    return text
+      .split("/")
+      .map((part) => part.replace(/~1/g, "/").replace(/~0/g, "~"));
   }
   if (!Array.isArray(path)) {
     throw new CfxArgumentError("path must be a string or an array of strings", {
@@ -109,11 +111,19 @@ function toUint64(value, name, status, category) {
     return value;
   }
   if (typeof value === "number") {
-    if (!Number.isInteger(value) || value < 0 || value > SAFE_INTEGER || !Number.isSafeInteger(value)) {
-      throw new CfxArgumentError(`${name} must be a safe non-negative integer`, {
-        status: status ?? Status.INVALID_ARGUMENT,
-        category: category ?? ErrorCategory.INVALID_ARGUMENT,
-      });
+    if (
+      !Number.isInteger(value) ||
+      value < 0 ||
+      value > SAFE_INTEGER ||
+      !Number.isSafeInteger(value)
+    ) {
+      throw new CfxArgumentError(
+        `${name} must be a safe non-negative integer`,
+        {
+          status: status ?? Status.INVALID_ARGUMENT,
+          category: category ?? ErrorCategory.INVALID_ARGUMENT,
+        },
+      );
     }
     return BigInt(value);
   }
@@ -151,7 +161,10 @@ function normalizeLimits(limits) {
         category: ErrorCategory.RESOURCE_LIMIT,
       });
     }
-    if (typeof value === "number" && (!Number.isSafeInteger(value) || !Number.isInteger(value))) {
+    if (
+      typeof value === "number" &&
+      (!Number.isSafeInteger(value) || !Number.isInteger(value))
+    ) {
       throw new CfxResourceLimitError(`${key} must be an integer`, {
         status: Status.RESOURCE_LIMIT,
         category: ErrorCategory.RESOURCE_LIMIT,
@@ -159,7 +172,12 @@ function normalizeLimits(limits) {
     }
     let bigintValue;
     try {
-      bigintValue = toUint64(value, key, Status.RESOURCE_LIMIT, ErrorCategory.RESOURCE_LIMIT);
+      bigintValue = toUint64(
+        value,
+        key,
+        Status.RESOURCE_LIMIT,
+        ErrorCategory.RESOURCE_LIMIT,
+      );
     } catch (error) {
       if (error instanceof CfxResourceLimitError) {
         throw error;
@@ -200,7 +218,11 @@ class Value {
         category: ErrorCategory.INVALID_ARGUMENT,
       });
     }
-    return new Value({ kind: ValueKind.STRING, value, assertion: normalizeAssertion(assertion) });
+    return new Value({
+      kind: ValueKind.STRING,
+      value,
+      assertion: normalizeAssertion(assertion),
+    });
   }
 
   static integer(value, assertion) {
@@ -210,10 +232,13 @@ class Value {
     } else if (typeof value === "number" && Number.isSafeInteger(value)) {
       normalized = BigInt(value);
     } else {
-      throw new CfxArgumentError("integer values must be bigint or safe integer numbers", {
-        status: Status.INVALID_ARGUMENT,
-        category: ErrorCategory.INVALID_ARGUMENT,
-      });
+      throw new CfxArgumentError(
+        "integer values must be bigint or safe integer numbers",
+        {
+          status: Status.INVALID_ARGUMENT,
+          category: ErrorCategory.INVALID_ARGUMENT,
+        },
+      );
     }
     if (normalized < INT64_MIN || normalized > INT64_MAX) {
       throw new CfxArgumentError("integer value is outside the int64 range", {
@@ -221,7 +246,11 @@ class Value {
         category: ErrorCategory.INVALID_ARGUMENT,
       });
     }
-    return new Value({ kind: ValueKind.INTEGER, value: normalized, assertion: normalizeAssertion(assertion) });
+    return new Value({
+      kind: ValueKind.INTEGER,
+      value: normalized,
+      assertion: normalizeAssertion(assertion),
+    });
   }
 
   static float(value, assertion) {
@@ -238,7 +267,11 @@ class Value {
     let normalized;
     if (typeof bits === "bigint") {
       normalized = bits;
-    } else if (typeof bits === "number" && Number.isSafeInteger(bits) && bits >= 0) {
+    } else if (
+      typeof bits === "number" &&
+      Number.isSafeInteger(bits) &&
+      bits >= 0
+    ) {
       normalized = BigInt(bits);
     } else {
       throw new CfxArgumentError("float bits must be an unsigned integer", {
@@ -272,11 +305,18 @@ class Value {
         category: ErrorCategory.INVALID_ARGUMENT,
       });
     }
-    return new Value({ kind: ValueKind.BOOLEAN, value, assertion: normalizeAssertion(assertion) });
+    return new Value({
+      kind: ValueKind.BOOLEAN,
+      value,
+      assertion: normalizeAssertion(assertion),
+    });
   }
 
   static null(assertion) {
-    return new Value({ kind: ValueKind.NULL, assertion: normalizeAssertion(assertion) });
+    return new Value({
+      kind: ValueKind.NULL,
+      assertion: normalizeAssertion(assertion),
+    });
   }
 
   static array(items, assertion) {
@@ -290,7 +330,11 @@ class Value {
       }
       values.push(item);
     }
-    return new Value({ kind: ValueKind.ARRAY, items: values, assertion: normalizeAssertion(assertion) });
+    return new Value({
+      kind: ValueKind.ARRAY,
+      items: values,
+      assertion: normalizeAssertion(assertion),
+    });
   }
 
   static table(entries, assertion) {
@@ -304,17 +348,23 @@ class Value {
     } else if (entries !== null && typeof entries === "object") {
       source = Object.entries(entries);
     } else {
-      throw new CfxArgumentError("table entries must be a Map, array of pairs, or object", {
-        status: Status.INVALID_ARGUMENT,
-        category: ErrorCategory.INVALID_ARGUMENT,
-      });
+      throw new CfxArgumentError(
+        "table entries must be a Map, array of pairs, or object",
+        {
+          status: Status.INVALID_ARGUMENT,
+          category: ErrorCategory.INVALID_ARGUMENT,
+        },
+      );
     }
     for (const [key, value] of source) {
       if (typeof key !== "string" || !(value instanceof Value)) {
-        throw new CfxArgumentError("table entries must be [string, Value] pairs", {
-          status: Status.INVALID_ARGUMENT,
-          category: ErrorCategory.INVALID_ARGUMENT,
-        });
+        throw new CfxArgumentError(
+          "table entries must be [string, Value] pairs",
+          {
+            status: Status.INVALID_ARGUMENT,
+            category: ErrorCategory.INVALID_ARGUMENT,
+          },
+        );
       }
       if (seen.has(key)) {
         throw new CfxArgumentError(`duplicate table key: ${key}`, {
@@ -325,7 +375,11 @@ class Value {
       seen.add(key);
       pairs.push([key, value]);
     }
-    return new Value({ kind: ValueKind.TABLE, entries: pairs, assertion: normalizeAssertion(assertion) });
+    return new Value({
+      kind: ValueKind.TABLE,
+      entries: pairs,
+      assertion: normalizeAssertion(assertion),
+    });
   }
 
   get kind() {
@@ -379,7 +433,10 @@ class Value {
         snapshot.items = this._data.items.map((item) => item.toSnapshot());
         break;
       case ValueKind.TABLE:
-        snapshot.entries = this._data.entries.map(([key, value]) => [key, value.toSnapshot()]);
+        snapshot.entries = this._data.entries.map(([key, value]) => [
+          key,
+          value.toSnapshot(),
+        ]);
         break;
       default:
         break;
@@ -424,17 +481,23 @@ function valueFromSnapshot(snapshot) {
     case ValueKind.NULL:
       return Value.null(snapshot.assertion);
     case ValueKind.ARRAY:
-      return Value.array(snapshot.items.map(valueFromSnapshot), snapshot.assertion);
+      return Value.array(
+        snapshot.items.map(valueFromSnapshot),
+        snapshot.assertion,
+      );
     case ValueKind.TABLE:
       return Value.table(
         snapshot.entries.map(([key, value]) => [key, valueFromSnapshot(value)]),
         snapshot.assertion,
       );
     default:
-      throw new CfxArgumentError(`unknown value kind: ${String(snapshot.kind)}`, {
-        status: Status.PARSE_ERROR,
-        category: ErrorCategory.NONE,
-      });
+      throw new CfxArgumentError(
+        `unknown value kind: ${String(snapshot.kind)}`,
+        {
+          status: Status.PARSE_ERROR,
+          category: ErrorCategory.NONE,
+        },
+      );
   }
 }
 

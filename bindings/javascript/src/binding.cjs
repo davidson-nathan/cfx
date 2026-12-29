@@ -21,8 +21,22 @@ function candidates() {
     path.join(packageRoot, "build", "cfx_napi.node"),
     path.join(packageRoot, "build", "Release", "cfx_napi.node"),
     path.join(repositoryRoot, "build", "javascript", "native", "cfx_napi.node"),
-    path.join(repositoryRoot, "build", "javascript", "native", "Release", "cfx_napi.node"),
-    path.join(repositoryRoot, "build", "javascript", "native", "Debug", "cfx_napi.node"),
+    path.join(
+      repositoryRoot,
+      "build",
+      "javascript",
+      "native",
+      "Release",
+      "cfx_napi.node",
+    ),
+    path.join(
+      repositoryRoot,
+      "build",
+      "javascript",
+      "native",
+      "Debug",
+      "cfx_napi.node",
+    ),
   );
   return paths;
 }

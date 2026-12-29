@@ -1379,10 +1379,11 @@ cfx_status_t cfx_instance_create(uint32_t requested_version, cfx_allocate_fn all
                 error->orphan_user_data = user;
                 error->code = CFX_ERROR_UNSUPPORTED_VERSION;
                 const char *message = "unsupported ABI version";
-                error->message_size = strlen(message);
+                size_t message_size = strlen(message);
+                error->message_size = message_size;
                 error->message = (uint8_t *)(allocate
-                    ? allocate(user, error->message_size + 1)
-                    : malloc(error->message_size + 1));
+                    ? allocate(user, message_size + 1u)
+                    : malloc(message_size + 1u));
                 if (error->message) {
                     memcpy(error->message, message, (size_t)error->message_size);
                     error->message[error->message_size] = 0;

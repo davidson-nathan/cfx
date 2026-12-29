@@ -1,5 +1,11 @@
 /// <reference lib="esnext.disposable" />
 
+export interface WasmInitOptions {
+  readonly wasmBinary?: Uint8Array | ArrayBuffer;
+  readonly locateFile?: (path: string, prefix: string) => string;
+}
+export declare function init(options?: WasmInitOptions): Promise<void>;
+
 export type Mode = "AUTO" | "CONF" | "INI" | "CFX";
 export declare const Mode: {
   readonly AUTO: "AUTO";
@@ -195,7 +201,8 @@ export declare const ErrorCategory: {
   readonly FLOAT_UNDERFLOW: "float-underflow";
   readonly SCALAR_TABLE_CONFLICT: "scalar-table-conflict";
 };
-export type ErrorCategoryValue = (typeof ErrorCategory)[keyof typeof ErrorCategory];
+export type ErrorCategoryValue =
+  (typeof ErrorCategory)[keyof typeof ErrorCategory];
 
 export interface CfxErrorOptions {
   readonly status?: StatusValue | number;
@@ -245,14 +252,34 @@ export declare class SyntaxDocument extends Config {
   readonly revision: Numeric;
   render(): string;
   replaceScalar(path: Path, value: CfxValue, expectedRevision?: Numeric): void;
-  insertAssignment(path: Path, value: CfxValue, expectedRevision?: Numeric): void;
+  insertAssignment(
+    path: Path,
+    value: CfxValue,
+    expectedRevision?: Numeric,
+  ): void;
   removeAssignment(path: Path, expectedRevision?: Numeric): void;
   createSection(path: Path, expectedRevision?: Numeric): void;
   removeSection(path: Path, expectedRevision?: Numeric): void;
-  appendArrayElement(path: Path, value: CfxValue, expectedRevision?: Numeric): void;
-  removeArrayElement(path: Path, index: Numeric, expectedRevision?: Numeric): void;
-  appendArrayTableEntry(path: Path, value: CfxValue, expectedRevision?: Numeric): void;
-  removeArrayTableEntry(path: Path, index: Numeric, expectedRevision?: Numeric): void;
+  appendArrayElement(
+    path: Path,
+    value: CfxValue,
+    expectedRevision?: Numeric,
+  ): void;
+  removeArrayElement(
+    path: Path,
+    index: Numeric,
+    expectedRevision?: Numeric,
+  ): void;
+  appendArrayTableEntry(
+    path: Path,
+    value: CfxValue,
+    expectedRevision?: Numeric,
+  ): void;
+  removeArrayTableEntry(
+    path: Path,
+    index: Numeric,
+    expectedRevision?: Numeric,
+  ): void;
   setAssertion(path: Path, name: string, expectedRevision?: Numeric): void;
   removeAssertion(path: Path, expectedRevision?: Numeric): void;
 }
@@ -267,9 +294,17 @@ export declare class Instance {
   readonly version: string;
   readonly closed: boolean;
   parseBytes(data: string | Uint8Array, mode: Mode, limits?: Limits): Config;
-  parseSyntaxBytes(data: string | Uint8Array, mode: Mode, limits?: Limits): SyntaxDocument;
+  parseSyntaxBytes(
+    data: string | Uint8Array,
+    mode: Mode,
+    limits?: Limits,
+  ): SyntaxDocument;
   parseFile(filename: string, mode?: Mode, limits?: Limits): Config;
-  parseSyntaxFile(filename: string, mode?: Mode, limits?: Limits): SyntaxDocument;
+  parseSyntaxFile(
+    filename: string,
+    mode?: Mode,
+    limits?: Limits,
+  ): SyntaxDocument;
   close(): void;
   [Symbol.dispose](): void;
 }

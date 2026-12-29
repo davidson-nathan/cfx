@@ -343,8 +343,20 @@ jobs:
           pattern: native-*
           path: bindings/javascript/prebuilds
           merge-multiple: true
+      - name: Build and test browser WebAssembly
+        shell: bash
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install 4.0.23
+          "$RUNNER_TEMP/emsdk/emsdk" activate 4.0.23
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          npm ci --prefix bindings/javascript --ignore-scripts --no-audit --no-fund
+          npm --prefix bindings/javascript run build:wasm
+          npm --prefix bindings/javascript run test:wasm
+
       - run: node tools/package-release.mjs
         env:
+          CFX_REQUIRE_WASM: "1"
           CFX_VERSION_TAG: ${{ needs.version.outputs.tag }}
           CFX_VERSION_DISTANCE: "0"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

@@ -3,15 +3,29 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Parse, edit, and serialize CFX, INI, and CONF files in Node.js with TypeScript types and comment-preserving edits.",
-  "keywords": ["cfx", "configuration", "ini", "conf", "parser", "node-api", "typescript"],
+  "description": "Parse, edit, and serialize CFX, INI, and CONF files with Node.js or WebAssembly.",
+  "keywords": [
+    "cfx",
+    "configuration",
+    "ini",
+    "conf",
+    "parser",
+    "node-api",
+    "typescript"
+  ],
   "homepage": "https://github.com/davidson-nathan/cfx/tree/main/bindings/javascript",
-  "bugs": { "url": "https://github.com/davidson-nathan/cfx/issues" },
+  "bugs": {
+    "url": "https://github.com/davidson-nathan/cfx/issues"
+  },
   "license": "Apache-2.0",
   "main": "./src/index.cjs",
   "types": "./types/index.d.cts",
   "exports": {
     ".": {
+      "browser": {
+        "types": "./wasm/entry.d.mts",
+        "default": "./wasm-dist/index.mjs"
+      },
       "import": {
         "types": "./types/index.d.ts",
         "default": "./src/index.mjs"
@@ -20,24 +34,38 @@
         "types": "./types/index.d.cts",
         "default": "./src/index.cjs"
       }
+    },
+    "./wasm": {
+      "types": "./wasm/entry.d.mts",
+      "default": "./wasm-dist/index.mjs"
     }
   },
   "files": [
     "src/",
     "types/",
-    "prebuilds/"
+    "prebuilds/",
+    "wasm/entry.d.mts",
+    "wasm-dist/"
   ],
   "scripts": {
     "build:native": "node scripts/build-native.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node --test tests/api.test.mjs tests/cjs.test.cjs",
-    "test:spec": "node tests/spec.test.mjs"
+    "test:spec": "node tests/spec.test.mjs",
+    "build:wasm": "node scripts/build-wasm.mjs",
+    "test:wasm": "node --test tests/wasm.test.mjs tests/browser-resolution.test.mjs && tsc --noEmit --strict --target es2022 --module nodenext --moduleResolution nodenext --lib es2022,esnext.disposable,dom tests/wasm-types.test.mts && tsc --noEmit --strict --target es2022 --module nodenext --moduleResolution nodenext --customConditions browser --lib es2022,esnext.disposable,dom tests/wasm-types.test.mts && node --conditions=browser tests/browser-root.mjs && node scripts/test-wasm-spec.mjs",
+    "format": "prettier --write \"**/*.{js,mjs,cjs,ts,mts,cts}\"",
+    "format:check": "prettier --check \"**/*.{js,mjs,cjs,ts,mts,cts}\""
   },
   "engines": {
     "node": ">=20"
   },
   "devDependencies": {
-    "typescript": "5.6.3"
+    "typescript": "5.6.3",
+    "emnapi": "1.11.3",
+    "@emnapi/runtime": "1.11.3",
+    "esbuild": "0.25.12",
+    "prettier": "3.5.3"
   },
   "repository": {
     "type": "git",

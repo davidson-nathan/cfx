@@ -2,7 +2,7 @@
 
 ## Install with npm
 
-In a Node.js 20 or later project, install
+In a JavaScript or TypeScript project, install
 [@nathansan/cfx](https://www.npmjs.com/package/@nathansan/cfx). JavaScript and
 TypeScript use the same package, with ES module and CommonJS entry points and
 declarations for both.
@@ -11,8 +11,9 @@ declarations for both.
 npm install @nathansan/cfx
 ```
 
-Release packages target Linux x64 and ARM64, macOS Intel and Apple silicon, and
-Windows x64. No separate CFX SDK is required.
+Native release packages target Linux x64 and ARM64, macOS Intel and Apple
+silicon, and Windows x64. No separate CFX SDK is required. Browser bundlers
+select WebAssembly through the package's `browser` export condition.
 
 Save this as `app.mjs` and run `node app.mjs`. For CommonJS, save it as
 `app.cjs` and replace the import with:
@@ -33,7 +34,44 @@ try {
 }
 ```
 
-### TypeScript
+## Browsers and Web Workers
+
+Use the same package root and initialize it before parsing.
+
+```ts
+import { init, Mode, parseBytes } from "@nathansan/cfx";
+
+await init();
+const config = parseBytes("port = 8080", Mode.CFX);
+try {
+  console.log(config.lookup("port").value);
+} finally {
+  config.close();
+}
+```
+
+Each worker initializes its own instance. The default Wasm bundle embeds the
+binary. To load a separate binary, pass `init({ wasmBinary: bytes })` or
+`init({ locateFile: () => wasmUrl })`. Browser file paths are unavailable.
+Read a `File` with `await file.arrayBuffer()` and pass a `Uint8Array` to
+`parseBytes` or `parseSyntaxBytes`.
+
+## Bun and Deno
+
+The package root uses the native backend in Bun and Deno. Smoke tests passed
+on Linux x64 with Bun 1.5.0 and Deno 2.9.10. Deno's native loader requires
+permissions. With the package installed in `node_modules`, run
+
+```sh
+deno run --node-modules-dir=manual --allow-read --allow-ffi --allow-sys \
+  --allow-env=CFX_NODE_ADDON_PATH main.ts
+```
+
+For Wasm without native-addon permissions, import `@nathansan/cfx/wasm`
+and call `await init()`. Node.js also exposes `init()`, which resolves
+immediately after the native addon has loaded.
+
+## TypeScript
 
 Save the same example as `app.mts`. After the `kind` check, TypeScript
 narrows `port.value` to `bigint`. Use TypeScript 5.2 or later for the
@@ -45,7 +83,7 @@ npx tsc app.mts --strict --module NodeNext --target ES2022 --outDir dist
 node dist/app.mjs
 ```
 
-### TypeScript declarations
+## TypeScript declarations
 
 `@nathansan/cfx` includes TypeScript declarations, so there is no separate
 TypeScript package. The declarations describe the same runtime objects:
@@ -174,7 +212,7 @@ documents are live and keeps the instance valid.
 
 | Module entry | Exports |
 | --- | --- |
-| `@nathansan/cfx` | `Instance`, `Config`, `SyntaxDocument`, `parseBytes`, `parseFile`, `parseSyntaxBytes`, `parseSyntaxFile` |
+| `@nathansan/cfx` | `init`, `Instance`, `Config`, `SyntaxDocument`, `parseBytes`, `parseFile`, `parseSyntaxBytes`, `parseSyntaxFile` |
 | Values | `Mode`, `ValueKind`, `Value`, `valueEqual`, `documentEqual`, and the `CfxValue` discriminated union |
 | Errors | `Status`, `ErrorCategory`, `CfxError` and focused subclasses such as `CfxParseError`, `CfxStaleRevisionError`, and `CfxAddonLoadError` |
 

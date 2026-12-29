@@ -90,7 +90,8 @@ function errorFromNative(error) {
   if (error instanceof CfxError) {
     return error;
   }
-  const status = typeof error?.status === "number" ? error.status : Status.PARSE_ERROR;
+  const status =
+    typeof error?.status === "number" ? error.status : Status.PARSE_ERROR;
   const ErrorClass = CLASS_BY_STATUS.get(status) ?? CfxError;
   return new ErrorClass(error?.message ?? "CFX operation failed", {
     status,

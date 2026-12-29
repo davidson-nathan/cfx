@@ -17,7 +17,7 @@ if [[ ! $VERSION =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
 	exit 2
 fi
 
-required=(cmake cargo go git make node npm python3 tar)
+required=(cmake cargo go git make node npm pnpm python3 tar)
 for command in "${required[@]}"; do
 	if ! command -v "$command" >/dev/null 2>&1; then
 		echo "make ci requires '$command' on PATH" >&2
@@ -40,8 +40,9 @@ step() {
 	printf '\n==> %s\n' "$1"
 }
 
-step "Install locked JavaScript and VSIX packaging dependencies"
-npm --prefix bindings/javascript ci --ignore-scripts
+step "Install JavaScript tooling and check formatting"
+pnpm --dir bindings/javascript install --frozen-lockfile
+pnpm --dir bindings/javascript run format:check
 pnpm --dir editors/vscode install --frozen-lockfile
 
 step "Run the Linux cross-language test workflow"

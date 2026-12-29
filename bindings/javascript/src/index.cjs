@@ -384,14 +384,26 @@ class Instance {
 
 function parseBytes(data, mode, limits) {
   return new Config(
-    call(native.parseBytes, null, modeCode(mode), data, normalizeLimits(limits)),
+    call(
+      native.parseBytes,
+      null,
+      modeCode(mode),
+      data,
+      normalizeLimits(limits),
+    ),
     null,
   );
 }
 
 function parseSyntaxBytes(data, mode, limits) {
   return new SyntaxDocument(
-    call(native.parseSyntaxBytes, null, modeCode(mode), data, normalizeLimits(limits)),
+    call(
+      native.parseSyntaxBytes,
+      null,
+      modeCode(mode),
+      data,
+      normalizeLimits(limits),
+    ),
     null,
   );
 }
@@ -404,7 +416,13 @@ function parseFile(filename, mode = Mode.AUTO, limits) {
     });
   }
   return new Config(
-    call(native.parseFile, null, modeCode(mode), filename, normalizeLimits(limits)),
+    call(
+      native.parseFile,
+      null,
+      modeCode(mode),
+      filename,
+      normalizeLimits(limits),
+    ),
     null,
   );
 }
@@ -417,12 +435,22 @@ function parseSyntaxFile(filename, mode = Mode.AUTO, limits) {
     });
   }
   return new SyntaxDocument(
-    call(native.parseSyntaxFile, null, modeCode(mode), filename, normalizeLimits(limits)),
+    call(
+      native.parseSyntaxFile,
+      null,
+      modeCode(mode),
+      filename,
+      normalizeLimits(limits),
+    ),
     null,
   );
 }
 
+// Native bindings are ready when the module is imported.
+async function init(_options) {}
+
 module.exports = {
+  init,
   Mode,
   ValueKind,
   Value,
