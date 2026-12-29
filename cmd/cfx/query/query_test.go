@@ -577,6 +577,9 @@ func TestBindingScope(t *testing.T) {
 }
 
 func TestNewConstructLimits(t *testing.T) {
+	if _, err := Parse(`1 == 2`, Limits{ASTNodes: 2}); err == nil || !strings.Contains(err.Error(), "AST node limit exceeded") {
+		t.Fatalf("comparison at ASTNodes 2: got %v, want AST node limit exceeded", err)
+	}
 	for _, tc := range []struct {
 		query string
 		limit int64

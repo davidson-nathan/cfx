@@ -25,7 +25,7 @@ Exit 0 means equal, 1 means differences, and 2 means failure.
 `
 
 func runDiff(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	fail := func(err error) int { fmt.Fprintf(stderr, "cfx: %v\n", err); return 2 }
+	fail := func(err error) int { _, _ = fmt.Fprintf(stderr, "cfx: %v\n", err); return 2 }
 	mode := config.ModeAuto
 	jsonOutput, help, options := false, false, true
 	seen := map[string]bool{}

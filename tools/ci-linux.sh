@@ -3,7 +3,7 @@
 # Run the Linux slice of the cross-language and release workflows locally.
 set -euo pipefail
 
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT"
 
 if [[ $(uname -s) != Linux ]]; then
@@ -11,9 +11,9 @@ if [[ $(uname -s) != Linux ]]; then
 	exit 2
 fi
 
-VERSION=${CFX_CI_VERSION:-0.3.0}
+VERSION=${CFX_CI_VERSION:-0.2.0}
 if [[ ! $VERSION =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-	echo "CFX_CI_VERSION must be a numeric version such as 0.3.0" >&2
+	echo "CFX_CI_VERSION must be a numeric version such as 0.2.0" >&2
 	exit 2
 fi
 
@@ -29,10 +29,12 @@ rm -rf "$CI_DIR"
 mkdir -p "$CI_DIR"
 
 export CFX_VERSION_TAG="v$VERSION"
-export CFX_VERSION_COMMIT=$(git rev-parse HEAD)
+CFX_VERSION_COMMIT=$(git rev-parse HEAD)
+export CFX_VERSION_COMMIT
 export CFX_VERSION_DIRTY=0
 export CFX_VERSION_DISTANCE=0
-export CFX_VERSION_COMMIT_COUNT=$(git rev-list --count HEAD)
+CFX_VERSION_COMMIT_COUNT=$(git rev-list --count HEAD)
+export CFX_VERSION_COMMIT_COUNT
 
 step() {
 	printf '\n==> %s\n' "$1"

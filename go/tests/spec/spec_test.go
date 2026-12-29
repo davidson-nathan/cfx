@@ -822,29 +822,6 @@ func installExpectedValueAt(current cfx.Value, parts []string, value cfx.Value, 
 	}
 }
 
-func expectedValue(root cfx.Table, parts []string) (cfx.Value, bool) {
-	var current cfx.Value = cfx.TableValue{T: root}
-	for _, part := range parts {
-		switch container := current.(type) {
-		case cfx.TableValue:
-			value, ok := container.T[part]
-			if !ok {
-				return nil, false
-			}
-			current = value
-		case cfx.Array:
-			index, err := parseArrayIndex(part)
-			if err != nil || index >= len(container.V) {
-				return nil, false
-			}
-			current = container.V[index]
-		default:
-			return nil, false
-		}
-	}
-	return current, true
-}
-
 func expectedAssertionPath(root cfx.Table, parts []string) (string, bool) {
 	if len(parts) == 0 {
 		return "", false
@@ -868,7 +845,7 @@ func expectedAssertionPath(root cfx.Table, parts []string) (string, bool) {
 			if err != nil || index >= len(container.V) {
 				return "", false
 			}
-			path.WriteString(fmt.Sprintf("[%d]", index))
+			fmt.Fprintf(&path, "[%d]", index)
 			current = container.V[index]
 		default:
 			return "", false

@@ -158,7 +158,7 @@ func TestInvalidEditOmitsCandidateSource(t *testing.T) {
 	doc := mustParseSyntax(t, source, ModeCfx)
 	err := doc.ReplaceScalar("value", "text")
 	structured := requireErrorCategory(t, err, ErrorCategoryInvalidEditOperation)
-	requireErrorCategory(t, structured.Unwrap(), ErrorCategoryTypeAssertionMismatch)
+	_ = requireErrorCategory(t, structured.Unwrap(), ErrorCategoryTypeAssertionMismatch)
 	if strings.Contains(err.Error(), "sample-setting") || strings.Contains(structured.Message, "sample-setting") {
 		t.Fatal("edit diagnostic includes source from an unrelated assignment")
 	}
@@ -339,7 +339,7 @@ func TestEditFormattingHonorsConfiguredLimits(t *testing.T) {
 	if err := doc.InsertAssignment("n", nested); err == nil {
 		t.Fatal("expected nesting-depth resource limit")
 	} else {
-		requireErrorCategory(t, err, ErrorCategoryResourceLimit)
+		_ = requireErrorCategory(t, err, ErrorCategoryResourceLimit)
 	}
 	if got := doc.String(); got != original {
 		t.Fatalf("nesting failure published output: %q", got)
@@ -349,7 +349,7 @@ func TestEditFormattingHonorsConfiguredLimits(t *testing.T) {
 	if err := doc.InsertAssignment("m", tooMany); err == nil {
 		t.Fatal("expected array-elements resource limit")
 	} else {
-		requireErrorCategory(t, err, ErrorCategoryResourceLimit)
+		_ = requireErrorCategory(t, err, ErrorCategoryResourceLimit)
 	}
 	if got := doc.String(); got != original {
 		t.Fatalf("array failure published output: %q", got)
@@ -358,7 +358,7 @@ func TestEditFormattingHonorsConfiguredLimits(t *testing.T) {
 	if err := doc.InsertAssignment("s", String{S: "abcde"}); err == nil {
 		t.Fatal("expected string-bytes resource limit")
 	} else {
-		requireErrorCategory(t, err, ErrorCategoryResourceLimit)
+		_ = requireErrorCategory(t, err, ErrorCategoryResourceLimit)
 	}
 	if got := doc.String(); got != original {
 		t.Fatalf("string failure published output: %q", got)
@@ -367,7 +367,7 @@ func TestEditFormattingHonorsConfiguredLimits(t *testing.T) {
 	if err := doc.InsertAssignment("tool", Int{I: 1}); err == nil {
 		t.Fatal("expected key-bytes resource limit")
 	} else {
-		requireErrorCategory(t, err, ErrorCategoryResourceLimit)
+		_ = requireErrorCategory(t, err, ErrorCategoryResourceLimit)
 	}
 	if got := doc.String(); got != original {
 		t.Fatalf("key failure published output: %q", got)
@@ -396,7 +396,7 @@ func TestEditOutputLimitFailsAtomically(t *testing.T) {
 	if err := doc.InsertAssignment("b", Int{I: 2}); err == nil {
 		t.Fatal("expected output-bytes resource limit")
 	} else {
-		requireErrorCategory(t, err, ErrorCategoryResourceLimit)
+		_ = requireErrorCategory(t, err, ErrorCategoryResourceLimit)
 	}
 	if got := doc.String(); got != before {
 		t.Fatalf("output-limit failure published candidate: got %q, want %q", got, before)

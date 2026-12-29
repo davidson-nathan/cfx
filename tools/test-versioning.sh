@@ -2,8 +2,8 @@
 
 set -euo pipefail
 
-SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-REPO_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
+SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+REPO_ROOT=$(CDPATH='' cd -- "$SCRIPT_DIR/.." && pwd)
 COMMIT=deadbeefcafe0123456789012345678901234567
 STAGE=$(mktemp -d "${TMPDIR:-/tmp}/cfx-version-check.XXXXXXXX")
 WATCH_ROOT_MARKER="$REPO_ROOT/.cfx-version-watch-root-$$"
@@ -75,12 +75,14 @@ run_case() {
 		return 1
 	}
 	local numeric_version expected_numeric
+	local number='(0|[1-9][0-9]*)'
+	local identifier='(0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)'
 	numeric_version=$(env CFX_VERSION_TAG="$tag" CFX_VERSION_COMMIT="$COMMIT" \
 		CFX_VERSION_DIRTY="$dirty" CFX_VERSION_DISTANCE="$distance" \
 		CFX_VERSION_COMMIT_COUNT="$commit_count" sh "$SCRIPT_DIR/cfx-version.sh" --numeric)
 	expected_numeric=0.0.0
-	if [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-		expected_numeric=${tag#v}
+	if [[ "$tag" =~ ^v($number\.$number\.$number)(-$identifier(\.$identifier)*)?$ ]]; then
+		expected_numeric=${BASH_REMATCH[1]}
 	fi
 	[[ "$numeric_version" == "$expected_numeric" ]] || {
 		printf 'numeric version returned %s, want %s for %s\n' \
@@ -252,8 +254,9 @@ CFX_EXPECT_VERSION=v0.0.0-dev CARGO_TARGET_DIR="$STAGE/archive-rust-target" \
 
 run_case release v0.2.0 0 0.2.0 0 42
 run_case after-release v0.2.0 0 0.2.0-dev.7+gdeadbeefcafe 7 42
+run_case preview v0.2.0-rc1 0 0.2.0-rc1 0 71
 run_case untagged "" 0 0.0.0-dev.73+gdeadbeefcafe 0 73
-run_case invalid-tag v0.2.0-rc1 0 0.0.0-dev.71+gdeadbeefcafe 0 71
+run_case invalid-tag v0.2.0-01 0 0.0.0-dev.71+gdeadbeefcafe 0 71
 run_case dirty v0.2.0 1 0.2.0-dev.0+gdeadbeefcafe.dirty 0 42
 
 actual_version=$(env -u CFX_VERSION_TAG -u CFX_VERSION_COMMIT -u CFX_VERSION_DIRTY \
@@ -319,11 +322,11 @@ cmake -DCFX_VERSION_FILE="$incremental_cmake_build/CFXCppConfigVersion.cmake" \
 cmake --build "$incremental_cmake_build" --target cfx_cpp_tests
 ctest --test-dir "$incremental_cmake_build" --output-on-failure -R '^cfx_cpp_unit$'
 
-changed_tag=$(env CFX_VERSION_TAG=v0.3.0 CFX_VERSION_COMMIT="$COMMIT" \
+changed_tag=$(env CFX_VERSION_TAG=v9.8.7 CFX_VERSION_COMMIT="$COMMIT" \
 	CFX_VERSION_DIRTY=0 CFX_VERSION_DISTANCE=0 CFX_VERSION_COMMIT_COUNT=42 \
 	sh "$SCRIPT_DIR/cfx-version.sh")
-[[ "$changed_tag" == 0.3.0 ]] || {
-	printf 'changing the tag fixture returned %s, want 0.3.0\n' "$changed_tag" >&2
+[[ "$changed_tag" == 9.8.7 ]] || {
+	printf 'changing the tag fixture returned %s, want 9.8.7\n' "$changed_tag" >&2
 	exit 1
 }
 

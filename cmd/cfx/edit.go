@@ -71,7 +71,7 @@ func runEdit(command, usageText string, args []string, stdin io.Reader, stdout, 
 	opts, positionals, help, err := parseEditArgs(args)
 	if help && err == nil {
 		if err := writeAll(stdout, []byte(usageText)); err != nil {
-			fmt.Fprintf(stderr, "cfx: output error: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "cfx: output error: %v\n", err)
 			return 1
 		}
 		return 0
@@ -81,7 +81,7 @@ func runEdit(command, usageText string, args []string, stdin io.Reader, stdout, 
 	}
 	if err != nil {
 		printEditError(stderr, err)
-		fmt.Fprintf(stderr, "Try 'cfx %s --help' for usage.\n", command)
+		_, _ = fmt.Fprintf(stderr, "Try 'cfx %s --help' for usage.\n", command)
 		return 2
 	}
 	path, key := positionals[0], positionals[1]
@@ -90,7 +90,7 @@ func runEdit(command, usageText string, args []string, stdin io.Reader, stdout, 
 		valueText = positionals[2]
 	}
 	if opts.write && config.IsStdinPath(path) {
-		fmt.Fprintf(stderr, "cfx: --write requires a file path, not stdin\nTry 'cfx %s --help' for usage.\n", command)
+		_, _ = fmt.Fprintf(stderr, "cfx: --write requires a file path, not stdin\nTry 'cfx %s --help' for usage.\n", command)
 		return 2
 	}
 	mode, err := config.ResolveInputMode(opts.mode, path, false)
@@ -98,13 +98,13 @@ func runEdit(command, usageText string, args []string, stdin io.Reader, stdout, 
 		// The mode comes from flags and the path, so a failure here is a
 		// usage error rather than a document-processing failure.
 		printEditError(stderr, err)
-		fmt.Fprintf(stderr, "Try 'cfx %s --help' for usage.\n", command)
+		_, _ = fmt.Fprintf(stderr, "Try 'cfx %s --help' for usage.\n", command)
 		return 2
 	}
 	cfxMode, err := mode.ToCFX()
 	if err != nil {
 		printEditError(stderr, err)
-		fmt.Fprintf(stderr, "Try 'cfx %s --help' for usage.\n", command)
+		_, _ = fmt.Fprintf(stderr, "Try 'cfx %s --help' for usage.\n", command)
 		return 2
 	}
 	cfxOpts := cfx.Options{
@@ -116,17 +116,17 @@ func runEdit(command, usageText string, args []string, stdin io.Reader, stdout, 
 
 	data, err := readEditInput(path, stdin, opts.limits.InputBytes)
 	if err != nil {
-		fmt.Fprintf(stderr, "cfx: input error: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "cfx: input error: %v\n", err)
 		return 1
 	}
 	doc, err := cfx.ParseSyntaxBytes(data, cfxOpts)
 	if err != nil {
-		fmt.Fprintf(stderr, "cfx: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "cfx: %v\n", err)
 		return 1
 	}
 	parts, err := cfx.ParseKeyPath(key)
 	if err != nil {
-		fmt.Fprintf(stderr, "cfx: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "cfx: %v\n", err)
 		return 1
 	}
 
@@ -140,7 +140,7 @@ func runEdit(command, usageText string, args []string, stdin io.Reader, stdout, 
 		if cfxMode == cfx.ModeCfx {
 			want, err = cfx.ParseValue(valueText, cfxOpts)
 			if err != nil {
-				fmt.Fprintf(stderr, "cfx: invalid VALUE: %v\n", err)
+				_, _ = fmt.Fprintf(stderr, "cfx: invalid VALUE: %v\n", err)
 				return 1
 			}
 		} else {
@@ -156,18 +156,18 @@ func runEdit(command, usageText string, args []string, stdin io.Reader, stdout, 
 		err = applyDelete(doc, parts)
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "cfx: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "cfx: %v\n", err)
 		return 1
 	}
 
 	rendered, err := verifyEdit(command, parts, want, before, doc, cfxOpts)
 	if err != nil {
-		fmt.Fprintf(stderr, "cfx: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "cfx: %v\n", err)
 		return 1
 	}
 	if !opts.write {
 		if err := writeAll(stdout, rendered); err != nil {
-			fmt.Fprintf(stderr, "cfx: output error: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "cfx: output error: %v\n", err)
 			return 1
 		}
 		return 0
@@ -175,22 +175,22 @@ func runEdit(command, usageText string, args []string, stdin io.Reader, stdout, 
 
 	status, writeErr := safewrite.ReplaceFile(path, data, rendered)
 	if status == safewrite.StatusUnchanged && errors.Is(writeErr, safewrite.ErrUnchanged) {
-		fmt.Fprintf(stderr, "cfx: unchanged %s\n", path)
+		_, _ = fmt.Fprintf(stderr, "cfx: unchanged %s\n", path)
 		return 0
 	}
 	if status == safewrite.StatusReplaced {
-		fmt.Fprintf(stderr, "cfx: wrote %s\n", path)
+		_, _ = fmt.Fprintf(stderr, "cfx: wrote %s\n", path)
 		return 0
 	}
 	if status == safewrite.StatusReplacedDurabilityUncertain {
-		fmt.Fprintf(stderr, "cfx: replaced %s but durability is uncertain: %v\n", path, writeErr)
+		_, _ = fmt.Fprintf(stderr, "cfx: replaced %s but durability is uncertain: %v\n", path, writeErr)
 		return 1
 	}
 	if errors.Is(writeErr, safewrite.ErrPlatformUnsupported) {
-		fmt.Fprintf(stderr, "cfx: cannot write %s atomically on this platform: %v\n", path, writeErr)
+		_, _ = fmt.Fprintf(stderr, "cfx: cannot write %s atomically on this platform: %v\n", path, writeErr)
 		return 1
 	}
-	fmt.Fprintf(stderr, "cfx: write %s failed, the file is unchanged: %v\n", path, writeErr)
+	_, _ = fmt.Fprintf(stderr, "cfx: write %s failed, the file is unchanged: %v\n", path, writeErr)
 	return 1
 }
 
@@ -201,7 +201,7 @@ func printEditError(stderr io.Writer, err error) {
 	if !strings.HasPrefix(message, "cfx: ") {
 		message = "cfx: " + message
 	}
-	fmt.Fprintln(stderr, message)
+	_, _ = fmt.Fprintln(stderr, message)
 }
 
 func parseEditArgs(args []string) (editOptions, []string, bool, error) {

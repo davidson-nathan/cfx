@@ -6,7 +6,7 @@ export CARGO_TARGET_DIR := $(abspath $(BUILD_DIR))/rust
 CMAKE_CONFIG ?= Release
 PYTHON ?= python3
 NPM ?= npm
-CFX_CI_VERSION ?= 0.3.0
+CFX_CI_VERSION ?= 0.2.0
 VERBOSE ?= 0
 
 .DEFAULT_GOAL := help
@@ -15,7 +15,7 @@ VERBOSE ?= 0
 	test test-all test-c test-cpp test-go test-rust test-cfx test-python test-javascript \
 	c cpp go rust cfx javascript python cross-test version-test ci \
 	npm npm-install npm-build npm-test npm-package \
-	vscode vscode-install vscode-package vscode-package-all vscode-dev \
+	test-vscode package-vscode \
 	python-wheel release release-package clean
 
 help: ## List available targets
@@ -23,7 +23,7 @@ help: ## List available targets
 
 build: build-c build-cpp build-go build-rust build-cfx ## Build C, C++, Go, Rust, and cfx
 
-build-all: build build-javascript build-python vscode-package ## Build every local library, binding, and VS Code package
+build-all: build build-javascript build-python package-vscode ## Build every local library, binding, and VS Code package
 
 build-c: ## Configure and build the C library
 	cmake -S c -B $(BUILD_DIR)/c -DCMAKE_BUILD_TYPE=$(CMAKE_CONFIG) -DBUILD_TESTING=ON
@@ -94,10 +94,15 @@ javascript: build-javascript ## Alias for the JavaScript native addon build
 
 python: python-wheel ## Alias for the Python wheel build
 
-version-test: ## Check version resolution and generated metadata behavior
+version-test: ## Test release artifact version verification
+	python3 -B scripts/test-release-artifacts.py
+	bash scripts/test-resolver.sh
+
+.PHONY: version-e2e
+version-e2e: ## Verify version metadata across language builds
 	bash tools/test-versioning.sh
 
-ci: ## Run the Linux release CI simulation (CFX_CI_VERSION defaults to 0.3.0)
+ci: ## Run the Linux release CI simulation (CFX_CI_VERSION defaults to 0.2.0)
 	CFX_CI_VERSION="$(CFX_CI_VERSION)" bash tools/ci-linux.sh
 
 npm: build-javascript ## Build the JavaScript package's native addon
@@ -112,24 +117,25 @@ npm-test: test-javascript ## Run JavaScript tests and type checks
 npm-package: ## Assemble the npm release package from prepared native modules
 	node tools/package-release.mjs
 
-vscode: vscode-package ## Build a local VSIX for the current host
+# Provision the extension's locked dependencies with pnpm before using these targets.
+# HOST=1 runs extension-host tests. VS_CODE_TARGET=all packages every platform.
+test-vscode: ## Run VS Code unit tests (HOST=1 for extension-host tests)
+	cd editors/vscode && ./node_modules/.bin/tsc -p tsconfig.json
+ifeq ($(HOST),1)
+	node editors/vscode/test/run-host.js
+else
+	cd editors/vscode && node --test test/*.test.js
+endif
 
-vscode-install: ## Install locked VS Code extension packaging dependencies
-	pnpm --dir editors/vscode install --frozen-lockfile
-
-vscode-package: vscode-install ## Package the VS Code extension for this host
-	pnpm --dir editors/vscode run package
-
-vscode-package-all: vscode-install ## Package VSIX files for Linux, macOS, and Windows targets
-	pnpm --dir editors/vscode run package --target linux-x64
-	pnpm --dir editors/vscode run package --target linux-arm64
-	pnpm --dir editors/vscode run package --target darwin-x64
-	pnpm --dir editors/vscode run package --target darwin-arm64
-	pnpm --dir editors/vscode run package --target win32-x64
-
-vscode-dev: ## Open the extension in a VS Code Extension Development Host
-	pnpm --dir editors/vscode compile
-	code --extensionDevelopmentPath="$(CURDIR)/editors/vscode"
+package-vscode: ## Package a VSIX (VS_CODE_TARGET selects a platform or all)
+	cd editors/vscode && ./node_modules/.bin/tsc -p tsconfig.json
+ifeq ($(VS_CODE_TARGET),all)
+	@for target in linux-x64 linux-arm64 darwin-x64 darwin-arm64 win32-x64; do \
+		node editors/vscode/package.mjs --target "$$target" || exit 1; \
+	done
+else
+	node editors/vscode/package.mjs $(if $(VS_CODE_TARGET),--target "$(VS_CODE_TARGET)",)
+endif
 
 python-wheel: ## Build a Python wheel into build/packages/python
 	mkdir -p $(BUILD_DIR)/packages/python
@@ -141,4 +147,15 @@ release-package: ## Assemble the npm package from prepared native modules
 	node tools/package-release.mjs
 
 clean: ## Remove generated build outputs
-	rm -rf $(BUILD_DIR) bindings/javascript/build bindings/python/build
+	rm -rf $(BUILD_DIR)
+
+# Common entry points shared with TLPS and Table.
+.PHONY: build-cli ci-native ci-package ci-release
+build-cli: build-cfx ## Build the CFX CLI
+
+ci-native: test-c test-cpp test-go test-rust test-cfx ## Run native and CLI tests
+
+# Requires prepared native modules, as for npm-package.
+ci-package: npm-package ## Assemble the npm release package
+
+ci-release: ci ## Run the Linux release simulation

@@ -62,9 +62,8 @@ class LoaderTests(unittest.TestCase):
     def test_missing_environment_path_fails(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             missing = str(Path(directory) / "libcfx-missing.so")
-            with mock.patch.dict(os.environ, {"CFX_LIB_PATH": missing}):
-                with self.assertRaises(CfxLibraryLoadError):
-                    _loader.load_library()
+            with mock.patch.dict(os.environ, {"CFX_LIB_PATH": missing}), self.assertRaises(CfxLibraryLoadError):
+                _loader.load_library()
 
     def test_loads_configured_library(self) -> None:
         configured = os.environ.get("CFX_LIB_PATH")

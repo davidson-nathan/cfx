@@ -12,6 +12,7 @@
 <p align="center">
   <a href="#quickstart">Quickstart</a> ·
   <a href="#install">Install</a> ·
+  <a href="docs/using-in-vscode.md">VS Code</a> ·
   <a href="docs/public-api.md">API reference</a> ·
   <a href="docs/cfx-language-specification.md">Language specification</a>
 </p>
@@ -79,10 +80,15 @@ Choose a language guide for setup and examples.
 | --- | --- |
 | [C17](docs/using-in-c.md) | Install the [SDK](#native-sdk) and link `cfx::c` with CMake. |
 | [C++20](docs/using-in-cpp.md) | Install the [SDK](#native-sdk) and link `cfx::cpp` with CMake. |
-| [Go 1.21+](docs/using-in-go.md) | `go get github.com/davidson-nathan/cfx/go@v0.2.0` |
+| [Go 1.21+](docs/using-in-go.md) | `go get github.com/davidson-nathan/cfx/go` |
 | [Rust 2021](docs/using-in-rust.md) | `cargo add cfx --git https://github.com/davidson-nathan/cfx.git --tag v0.2.0` |
 | [Python 3.9+](docs/using-in-python.md) | Install a wheel with `python -m pip install ./FILE.whl` or [build from Git](#python-from-git). |
 | [JavaScript / TypeScript](docs/using-in-javascript.md) (Node.js 20+) | `npm install @nathansan/cfx` |
+
+To update the Go dependency, run
+`go get github.com/davidson-nathan/cfx/go@latest`. The current module path
+needs a new release. See the [Go guide](docs/using-in-go.md) for local
+replacement instructions.
 
 C, C++, Go, and Rust each have a native implementation. Python and the
 [npm package](https://www.npmjs.com/package/@nathansan/cfx) use the C parser
@@ -138,21 +144,6 @@ to preview removal.
 On Linux, custom prefixes may require adding `PREFIX/share` to
 `XDG_DATA_DIRS` for file icons to appear.
 
-## File formats
-
-The same setting can have a different type depending on the file format.
-For example, `port = 8080` produces a string in CONF and INI and an integer in CFX.
-
-| Specification | Values | Structure |
-| --- | --- | --- |
-| [CONF](docs/conf-language-specification.md) | Raw strings | One level of sections |
-| [INI](docs/ini-language-specification.md) | Raw or quoted strings | One level of sections |
-| [CFX](docs/cfx-language-specification.md) | Strings, numbers, booleans, and null | Nested sections, dotted paths, arrays, inline tables, and arrays of tables |
-
-The parser follows the linked dialects; it does not follow include directives
-or expand placeholders. Other tools may interpret the same extensions
-differently.
-
 ## VS Code
 
 Install [CFX from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=nathansan.cfx)
@@ -167,3 +158,18 @@ Run **CFX: Validate Document** to check the file with the bundled `cfx`,
 or **Format Document** to normalize spacing.
 
 See the [extension guide](editors/vscode/README.md) for examples.
+
+## File formats
+
+The same setting can have a different type depending on the file format.
+For example, `port = 8080` produces a string in CONF and INI and an integer in CFX.
+
+| Specification | Values | Structure |
+| --- | --- | --- |
+| [CONF](docs/conf-language-specification.md) | Raw strings | One level of sections |
+| [INI](docs/ini-language-specification.md) | Raw or quoted strings | One level of sections |
+| [CFX](docs/cfx-language-specification.md) | Strings, numbers, booleans, and null | Nested sections, dotted paths, arrays, inline tables, and arrays of tables |
+
+The parser follows the linked dialects; it does not follow include directives
+or expand placeholders. Other tools may interpret the same extensions
+differently.

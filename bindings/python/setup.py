@@ -1,12 +1,12 @@
 """Build a platform wheel from the monorepo's C library for ctypes."""
 import os
-from pathlib import Path
 import re
 import subprocess
+from pathlib import Path
 
 from setuptools import setup
-from setuptools.command.build_py import build_py
 from setuptools.command.bdist_wheel import bdist_wheel
+from setuptools.command.build_py import build_py
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -53,4 +53,8 @@ class NativeWheel(bdist_wheel):
         return "py3", "none", super().get_tag()[2]
 
 
-setup(version=release_version(), cmdclass={"build_py": NativeBuild, "bdist_wheel": NativeWheel})
+metadata = ROOT / "build/python/metadata"
+metadata.mkdir(parents=True, exist_ok=True)
+setup(options={"build": {"build_base": str(ROOT / "build/python")},
+               "egg_info": {"egg_base": str(metadata)}},
+      version=release_version(), cmdclass={"build_py": NativeBuild, "bdist_wheel": NativeWheel})

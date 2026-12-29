@@ -218,7 +218,11 @@ func TestReplaceFileReadOnlyDirectory(t *testing.T) {
 	if err := os.Chmod(dir, 0o555); err != nil {
 		t.Fatalf("chmod directory: %v", err)
 	}
-	t.Cleanup(func() { os.Chmod(dir, 0o755) })
+	t.Cleanup(func() {
+		if err := os.Chmod(dir, 0o755); err != nil {
+			t.Errorf("restore directory permissions: %v", err)
+		}
+	})
 
 	status, err := ReplaceFile(path, []byte("original"), []byte("replacement"))
 	if status != StatusUnchanged {
@@ -309,7 +313,11 @@ func TestVerifyDirectoryDetectsRetarget(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open directory: %v", err)
 	}
-	defer handle.Close()
+	defer func() {
+		if err := handle.Close(); err != nil {
+			t.Errorf("close directory: %v", err)
+		}
+	}()
 	if err := verifyDirectory(int(handle.Fd()), directory); err != nil {
 		t.Fatalf("verify original directory: %v", err)
 	}

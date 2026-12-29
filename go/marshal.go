@@ -283,11 +283,11 @@ func marshalReflectValue(rv reflect.Value, state *marshalReflectState, depth int
 	}
 
 	switch rv.Kind() {
-	case reflect.Ptr, reflect.Interface:
+	case reflect.Pointer, reflect.Interface:
 		if rv.IsNil() {
 			return Null{}, nil
 		}
-		if rv.Kind() == reflect.Ptr {
+		if rv.Kind() == reflect.Pointer {
 			leave, err := enterMarshalVisit(state.active, rv)
 			if err != nil {
 				return nil, err
@@ -439,7 +439,7 @@ func normalizeMarshalValue(value Value) (Value, error) {
 		return nil, marshalUnsupported("nil value cannot be represented")
 	}
 	rv := reflect.ValueOf(value)
-	for rv.IsValid() && (rv.Kind() == reflect.Ptr || rv.Kind() == reflect.Interface) {
+	for rv.IsValid() && (rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface) {
 		if rv.IsNil() {
 			return nil, marshalUnsupported("nil value cannot be represented")
 		}

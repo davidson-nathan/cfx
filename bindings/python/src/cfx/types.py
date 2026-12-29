@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import math
 import struct
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import IntEnum
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
 
 from . import _abi
 from .errors import (
@@ -53,7 +54,7 @@ _LIMIT_DIMENSIONS = {
 }
 
 
-def _validate_limit(name: str, value: Optional[int]) -> Optional[int]:
+def _validate_limit(name: str, value: int | None) -> int | None:
     if value is None:
         return None
     if isinstance(value, bool) or not isinstance(value, int):
@@ -85,18 +86,18 @@ class Limits:
     enforces a zero cap.
     """
 
-    input_bytes: Optional[int] = None
-    nesting_depth: Optional[int] = None
-    total_values: Optional[int] = None
-    table_entries: Optional[int] = None
-    array_elements: Optional[int] = None
-    string_bytes: Optional[int] = None
-    key_bytes: Optional[int] = None
-    retained_comment_bytes: Optional[int] = None
-    output_bytes: Optional[int] = None
+    input_bytes: int | None = None
+    nesting_depth: int | None = None
+    total_values: int | None = None
+    table_entries: int | None = None
+    array_elements: int | None = None
+    string_bytes: int | None = None
+    key_bytes: int | None = None
+    retained_comment_bytes: int | None = None
+    output_bytes: int | None = None
 
-    def dimension_items(self) -> List[Tuple[int, int]]:
-        items: List[Tuple[int, int]] = []
+    def dimension_items(self) -> list[tuple[int, int]]:
+        items: list[tuple[int, int]] = []
         for name, dimension in _LIMIT_DIMENSIONS.items():
             raw = getattr(self, name)
             value = _validate_limit(name, raw)
@@ -105,7 +106,7 @@ class Limits:
         return items
 
 
-def _coerce_limits(limits: Optional[Any]) -> Optional[Limits]:
+def _coerce_limits(limits: Any | None) -> Limits | None:
     if limits is None:
         return None
     if isinstance(limits, Limits):
@@ -113,7 +114,7 @@ def _coerce_limits(limits: Optional[Any]) -> Optional[Limits]:
     if isinstance(limits, Mapping):
         unknown = set(limits) - set(_LIMIT_DIMENSIONS)
         if unknown:
-            raise CfxArgumentError(f"unknown limit: {sorted(unknown)[0]}")
+            raise CfxArgumentError(f"unknown limit: {min(unknown)}")
         return Limits(**dict(limits))
     raise CfxArgumentError("limits must be a Limits instance or mapping")
 
@@ -125,13 +126,13 @@ class Value:
         self,
         kind: ValueKind,
         *,
-        string: Optional[str] = None,
-        integer: Optional[int] = None,
-        float_bits: Optional[int] = None,
-        boolean: Optional[bool] = None,
-        items: Tuple["Value", ...] = (),
-        entries: Tuple[Tuple[str, "Value"], ...] = (),
-        assertion: Optional[str] = None,
+        string: str | None = None,
+        integer: int | None = None,
+        float_bits: int | None = None,
+        boolean: bool | None = None,
+        items: tuple[Value, ...] = (),
+        entries: tuple[tuple[str, Value], ...] = (),
+        assertion: str | None = None,
     ) -> None:
         object.__setattr__(self, "kind", kind)
         object.__setattr__(self, "string", string)
@@ -146,13 +147,13 @@ class Value:
         raise AttributeError("Value instances are immutable")
 
     @classmethod
-    def string(cls, value: str, *, assertion: Optional[str] = None) -> "Value":
+    def string(cls, value: str, *, assertion: str | None = None) -> Value:
         if not isinstance(value, str):
             raise CfxArgumentError("string values must be str")
         return cls(ValueKind.STRING, string=value, assertion=assertion)
 
     @classmethod
-    def integer(cls, value: int, *, assertion: Optional[str] = None) -> "Value":
+    def integer(cls, value: int, *, assertion: str | None = None) -> Value:
         if isinstance(value, bool) or not isinstance(value, int):
             raise CfxArgumentError("integer values must be int, not bool")
         if value < _INT64_MIN or value > _INT64_MAX:
@@ -160,7 +161,7 @@ class Value:
         return cls(ValueKind.INTEGER, integer=value, assertion=assertion)
 
     @classmethod
-    def float(cls, value: float, *, assertion: Optional[str] = None) -> "Value":
+    def float(cls, value: float, *, assertion: str | None = None) -> Value:
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise CfxArgumentError("float values must be numeric")
         number = float(value)
@@ -169,7 +170,7 @@ class Value:
         return cls(ValueKind.FLOAT, float_bits=from_float(number), assertion=assertion)
 
     @classmethod
-    def from_float_bits(cls, bits: int, *, assertion: Optional[str] = None) -> "Value":
+    def from_float_bits(cls, bits: int, *, assertion: str | None = None) -> Value:
         if isinstance(bits, bool) or not isinstance(bits, int):
             raise CfxArgumentError("float bits must be int")
         if bits < 0 or bits > _UINT64_MAX:
@@ -180,19 +181,19 @@ class Value:
         return cls(ValueKind.FLOAT, float_bits=bits, assertion=assertion)
 
     @classmethod
-    def boolean(cls, value: bool, *, assertion: Optional[str] = None) -> "Value":
+    def boolean(cls, value: bool, *, assertion: str | None = None) -> Value:
         if not isinstance(value, bool):
             raise CfxArgumentError("boolean values must be bool")
         return cls(ValueKind.BOOLEAN, boolean=value, assertion=assertion)
 
     @classmethod
-    def null(cls, *, assertion: Optional[str] = None) -> "Value":
+    def null(cls, *, assertion: str | None = None) -> Value:
         return cls(ValueKind.NULL, assertion=assertion)
 
     @classmethod
     def array(
-        cls, items: Iterable["Value"], *, assertion: Optional[str] = None
-    ) -> "Value":
+        cls, items: Iterable[Value], *, assertion: str | None = None
+    ) -> Value:
         values = tuple(items)
         for item in values:
             if not isinstance(item, Value):
@@ -202,12 +203,12 @@ class Value:
     @classmethod
     def table(
         cls,
-        entries: "Mapping[str, Value] | Iterable[Tuple[str, Value]]",
+        entries: Mapping[str, Value] | Iterable[tuple[str, Value]],
         *,
-        assertion: Optional[str] = None,
-    ) -> "Value":
+        assertion: str | None = None,
+    ) -> Value:
         source = entries.items() if isinstance(entries, Mapping) else entries
-        pairs: List[Tuple[str, Value]] = []
+        pairs: list[tuple[str, Value]] = []
         seen = set()
         for key, value in source:
             if not isinstance(key, str):
@@ -221,10 +222,10 @@ class Value:
         return cls(ValueKind.TABLE, entries=tuple(pairs), assertion=assertion)
 
     @property
-    def float_value(self) -> Optional[float]:
+    def float_value(self) -> float | None:
         return None if self.float_bits is None else to_float(self.float_bits)
 
-    def table_entry(self, key: str) -> Optional["Value"]:
+    def table_entry(self, key: str) -> Value | None:
         for entry_key, value in self.entries:
             if entry_key == key:
                 return value
@@ -309,7 +310,7 @@ def document_equal(left: Value, right: Value) -> bool:
     return _equal(left, right, True)
 
 
-def normalize_mode(mode: "Mode | int | str") -> Mode:
+def normalize_mode(mode: Mode | int | str) -> Mode:
     if isinstance(mode, Mode):
         return mode
     if isinstance(mode, str):
@@ -323,9 +324,9 @@ def normalize_mode(mode: "Mode | int | str") -> Mode:
         raise CfxArgumentError(f"unknown mode: {mode}") from None
 
 
-def normalize_path(path: "str | Sequence[str]") -> List[str]:
+def normalize_path(path: str | Sequence[str]) -> list[str]:
     if isinstance(path, str):
-        text = path[1:] if path.startswith("/") else path
+        text = path.removeprefix("/")
         if not text:
             return []
         return [

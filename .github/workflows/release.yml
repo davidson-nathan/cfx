@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Preview only, with or without v (e.g. 0.3.0 or v0.3.0-rc.1)
+        description: Preview only, with or without v (e.g. 0.2.0 or v0.2.0-rc.1)
         required: true
         type: string
   push:
@@ -69,9 +69,22 @@ jobs:
     with:
       runner: ${{ matrix.os }}
 
+  version-integration:
+    needs: version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Run version verification
+        run: |
+          python3 -B scripts/test-release-artifacts.py
+          bash tools/test-versioning.sh
+
   build-library:
     name: Build library and cfx (${{ matrix.os }})
-    needs: [version, test-cross-language]
+    needs: [version, test-cross-language, version-integration]
     env:
       CFX_VERSION_TAG: ${{ needs.version.outputs.tag }}
       CFX_VERSION_COMMIT: ${{ github.sha }}
@@ -111,7 +124,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: ${{ startsWith(matrix.os, 'macos-') && '1.25.x' || '1.21.x' }}
+          go-version: "1.27.5"
           cache: false
 
       - name: Build and package the libraries and cfx
@@ -207,7 +220,7 @@ jobs:
 
   build-linux-sdk:
     name: Build Linux SDK (${{ matrix.distro }}, x86_64)
-    needs: [version, test-cross-language]
+    needs: [version, test-cross-language, version-integration]
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -231,6 +244,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.5"
+          cache: false
       - name: Build, verify, and package the distro SDK
         env:
           DISTRO: ${{ matrix.distro }}
@@ -239,6 +257,7 @@ jobs:
         run: |
           docker run --rm -i --platform linux/amd64 \
             --volume "$GITHUB_WORKSPACE:/src" --workdir /src \
+            --volume "$(go env GOROOT):/opt/go:ro" \
             --env DISTRO --env ARCHIVE \
             --env CFX_VERSION_TAG --env CFX_VERSION_COMMIT --env CFX_VERSION_DIRTY \
             "$DISTRO_IMAGE" sh -eu <<'SCRIPT'
@@ -246,10 +265,10 @@ jobs:
             ubuntu|debian)
               apt-get update --error-on=any
               DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-                build-essential cmake git golang-go make tar
+                build-essential cmake git make tar
               ;;
             fedora)
-              dnf --refresh install -y cmake gcc gcc-c++ git golang make tar gzip
+              dnf --refresh install -y cmake gcc gcc-c++ git make tar gzip
               ;;
             *)
               echo "Unsupported Linux distro: $DISTRO" >&2
@@ -257,6 +276,8 @@ jobs:
               ;;
           esac
 
+          export GOROOT=/opt/go
+          export PATH="/opt/go/bin:$PATH"
           gcc --version
           g++ --version
           cmake --version
@@ -315,7 +336,7 @@ jobs:
           node-version: "24"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.21.x"
+          go-version: "1.27.5"
           cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -394,7 +415,9 @@ jobs:
   approve:
     if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: verify
-    environment: release-approval
+    environment:
+      name: release-approval
+      deployment: false
     runs-on: ubuntu-24.04
     permissions: {}
     steps:
@@ -410,7 +433,10 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-          sparse-checkout: .github
+          sparse-checkout: |
+            .github
+            scripts/check-release-artifacts.py
+            scripts/test-release-artifacts.py
       - name: Prepare release notes from the tag
         run: |
           ref="refs/tags/$GITHUB_REF_NAME"
@@ -426,6 +452,8 @@ jobs:
           pattern: cfx-*
           path: dist
           merge-multiple: true
+      - name: Verify artifact versions
+        run: python3 -B scripts/check-release-artifacts.py cfx "$GITHUB_REF_NAME" dist
       - name: Publish archives, wheels, npm tarball and extension
         working-directory: dist
         env:
@@ -471,7 +499,9 @@ jobs:
 
   marketplace:
     needs: publish
-    environment: vscode-marketplace
+    environment:
+      name: vscode-marketplace
+      deployment: false
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -499,7 +529,9 @@ jobs:
 
   npm:
     needs: publish
-    environment: npm
+    environment:
+      name: npm
+      deployment: false
     runs-on: ubuntu-24.04
     permissions:
       contents: read

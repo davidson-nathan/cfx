@@ -528,11 +528,11 @@ func (p *parser) parseCompare() (*node, error) {
 	}
 	if p.peek().kind == "op" && strings.Contains(" == != < <= > >= ", " "+p.peek().text+" ") {
 		op := p.take()
-		r, e := p.parseAdd()
-		if e != nil {
-			return nil, e
+		r, err := p.parseAdd()
+		if err != nil {
+			return nil, err
 		}
-		n, e = p.make(node{kind: nCompare, op: op.text, span: Span{n.span.Start, r.span.End, n.span.Line, n.span.Column}, children: []*node{n, r}})
+		return p.make(node{kind: nCompare, op: op.text, span: Span{n.span.Start, r.span.End, n.span.Line, n.span.Column}, children: []*node{n, r}})
 	}
 	return n, e
 }

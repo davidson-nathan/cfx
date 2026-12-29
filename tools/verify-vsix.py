@@ -1,9 +1,9 @@
 """Check and unpack the release VSIX for the current runner."""
 import json
-from pathlib import Path
 import platform
 import subprocess
 import sys
+from pathlib import Path
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
@@ -38,7 +38,7 @@ cli = root / binary
 if sys.platform != "win32":
     cli.chmod(0o755)
 for source, expected in [("port = 8080", 0), ("port = 1\nport = 2", 1)]:
-    result = subprocess.run([str(cli), "validate", "--mode", "cfx", "--json", "-"], input=source,
+    result = subprocess.run([str(cli), "validate", "--mode", "cfx", "--json", "-"], input=source, check=False,
                             text=True, capture_output=True, timeout=15)
     if result.returncode != expected or (json.loads(result.stdout)["valid"] != (expected == 0)):
         raise RuntimeError(f"Unexpected validator result {result.returncode}: {result.stderr}")

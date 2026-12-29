@@ -308,9 +308,8 @@ class LifecycleTests(unittest.TestCase):
         instance.close()
 
     def test_context_managers(self) -> None:
-        with Instance() as instance:
-            with instance.parse_bytes(b"a = 1\n", Mode.CONF) as config:
-                self.assertEqual(config.lookup("a").string, "1")
+        with Instance() as instance, instance.parse_bytes(b"a = 1\n", Mode.CONF) as config:
+            self.assertEqual(config.lookup("a").string, "1")
         with parse_syntax_bytes(b"a = 1\n", Mode.CFX) as document:
             self.assertIn("a = 1", document.render())
 

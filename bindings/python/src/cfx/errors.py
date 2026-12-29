@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum, IntEnum
-from typing import Optional
 
 from . import _abi
 
@@ -95,9 +94,9 @@ class CfxError(Exception):
 
     status: Status
     category: ErrorCategory
-    position: Optional[Position]
-    first_position: Optional[Position]
-    filename: Optional[str]
+    position: Position | None
+    first_position: Position | None
+    filename: str | None
 
     def __init__(
         self,
@@ -105,9 +104,9 @@ class CfxError(Exception):
         *,
         status: Status = Status.PARSE_ERROR,
         category: ErrorCategory = ErrorCategory.NONE,
-        position: Optional[Position] = None,
-        first_position: Optional[Position] = None,
-        filename: Optional[str] = None,
+        position: Position | None = None,
+        first_position: Position | None = None,
+        filename: str | None = None,
     ) -> None:
         super().__init__(message)
         self.message = message

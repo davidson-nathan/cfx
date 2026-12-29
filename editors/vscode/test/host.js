@@ -30,6 +30,12 @@ async function run() {
   const problems = () => vscode.languages.getDiagnostics(doc.uri);
   await until(() => problems().length > 0, 'Expected assertion diagnostic');
   assert.match(problems()[0].message, /assertion/);
+  const fixes = await vscode.commands.executeCommand('vscode.executeCodeActionProvider',
+    doc.uri, problems()[0].range, vscode.CodeActionKind.QuickFix.value);
+  const fix = fixes.find(action => action.title.includes('Change assertion to string'));
+  assert(fix && fix.command);
+  await vscode.commands.executeCommand(fix.command.command, ...fix.command.arguments);
+  await until(() => doc.getText().includes('port:string'), 'Quick fix was not applied');
   const edit = new vscode.WorkspaceEdit();
   edit.replace(doc.uri, new vscode.Range(0, 0, 1, 0), 'port:int=8080\n');
   assert(await vscode.workspace.applyEdit(edit));
@@ -38,6 +44,21 @@ async function run() {
   assert(items.items.some(item => item.label === 'int'));
   const edits = await vscode.commands.executeCommand('vscode.executeFormatDocumentProvider', doc.uri, {});
   assert(edits.length > 0);
+  const structured = await vscode.workspace.openTextDocument({
+    language: 'cfx', content: '[service]\nport:int = 8080\nname = "api"\n'
+  });
+  const symbols = await vscode.commands.executeCommand('vscode.executeDocumentSymbolProvider', structured.uri);
+  assert(symbols.some(s => s.name === 'service' && s.children.some(c => c.name === 'port')));
+  const hovers = await vscode.commands.executeCommand('vscode.executeHoverProvider', structured.uri, new vscode.Position(1, 2));
+  assert(hovers.length > 0);
+  const folds = await vscode.commands.executeCommand('vscode.executeFoldingRangeProvider', structured.uri);
+  assert(folds.some(f => f.start === 0));
+  const workspaceSymbols = await vscode.commands.executeCommand('vscode.executeWorkspaceSymbolProvider', 'service.port');
+  assert(workspaceSymbols.some(s => s.name === 'service.port'));
+  const selections = await vscode.commands.executeCommand('vscode.executeSelectionRangeProvider', structured.uri, [new vscode.Position(1, 14)]);
+  assert(selections.length > 0);
+  const rename = await vscode.commands.executeCommand('vscode.executeDocumentRenameProvider', structured.uri, new vscode.Position(1, 2), 'listen_port');
+  assert(rename && rename.size > 0);
   await vscode.commands.executeCommand('cfx.validate');
   await config.update('executable', process.env.CFX_TEST_CLI + '.missing', vscode.ConfigurationTarget.Global);
   await sleep(800);
@@ -47,6 +68,8 @@ async function run() {
   rapid.replace(doc.uri, new vscode.Range(0, 0, 1, 0), 'a=1\na=2\n');
   assert(await vscode.workspace.applyEdit(rapid));
   await until(() => problems().some(p => /duplicate/.test(p.message)), 'Expected duplicate key diagnostic');
+  assert.equal(problems()[0].code, 'duplicate-key');
+  assert.equal(problems()[0].relatedInformation[0].location.range.start.line, 0);
   await vscode.commands.executeCommand('cfx.validate');
   const completionDoc = await vscode.workspace.openTextDocument({
     language: 'cfx',

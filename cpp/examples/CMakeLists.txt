@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(cfx_cpp_consumer LANGUAGES CXX)
 
-if(DEFINED CFX_EXPECT_VERSION AND NOT CFX_EXPECT_VERSION MATCHES "-dev\\.")
+if(DEFINED CFX_EXPECT_VERSION AND CFX_EXPECT_VERSION MATCHES "^[0-9]+[.][0-9]+[.][0-9]+$")
   find_package(CFXCpp "${CFX_EXPECT_VERSION}" EXACT CONFIG REQUIRED)
 else()
   find_package(CFXCpp CONFIG REQUIRED)

@@ -176,9 +176,9 @@ func TestParseCfxAssertionsAndConflicts(t *testing.T) {
 	}
 
 	_, err := ParseSyntaxBytes([]byte("key = 1\nkey = 2\n"), Options{Mode: ModeCfx})
-	requireErrorCategory(t, err, ErrorCategoryDuplicateKey)
+	_ = requireErrorCategory(t, err, ErrorCategoryDuplicateKey)
 	_, err = ParseSyntaxBytes([]byte("root = 1\n[root.child]\nvalue = 2\n"), Options{Mode: ModeCfx})
-	requireErrorCategory(t, err, ErrorCategoryScalarTableConflict)
+	_ = requireErrorCategory(t, err, ErrorCategoryScalarTableConflict)
 }
 
 func TestParseCfxArraySectionsAndIndexedAssertions(t *testing.T) {
@@ -220,10 +220,10 @@ func TestParseCfxArrayScopeAndOpaqueInlineArrays(t *testing.T) {
 	if _, err := ParseSyntaxBytes([]byte("[[products]]\nname = \"Hammer\"\n[other]\n---\n"), Options{Mode: ModeCfx}); err == nil {
 		t.Fatal("separator after a position-moving header was accepted")
 	} else {
-		requireErrorCategory(t, err, ErrorCategoryUnexpectedToken)
+		_ = requireErrorCategory(t, err, ErrorCategoryUnexpectedToken)
 	}
 	_, err := ParseSyntaxBytes([]byte("products = [{ name = \"Hammer\" }]\n[products.details]\nsku = \"HAM\"\n"), Options{Mode: ModeCfx})
-	requireErrorCategory(t, err, ErrorCategoryScalarTableConflict)
+	_ = requireErrorCategory(t, err, ErrorCategoryScalarTableConflict)
 }
 
 func TestParseCfxArraySectionLimitAccounting(t *testing.T) {
@@ -290,11 +290,11 @@ func TestSemanticEntryPointsIgnoreRetainedCommentLimit(t *testing.T) {
 	}
 
 	_, err := ParseSyntaxBytes([]byte(source), opts)
-	requireErrorCategory(t, err, ErrorCategoryResourceLimit)
+	_ = requireErrorCategory(t, err, ErrorCategoryResourceLimit)
 	_, err = ParseSyntaxReader(strings.NewReader(source), opts)
-	requireErrorCategory(t, err, ErrorCategoryResourceLimit)
+	_ = requireErrorCategory(t, err, ErrorCategoryResourceLimit)
 	_, err = ParseSyntaxFile(filename, opts)
-	requireErrorCategory(t, err, ErrorCategoryResourceLimit)
+	_ = requireErrorCategory(t, err, ErrorCategoryResourceLimit)
 
 	config, err := ParseBytes([]byte(source), opts)
 	if err != nil {
@@ -359,7 +359,7 @@ func TestParseSemanticWrapper(t *testing.T) {
 func TestParseRejectsNonConcreteMemoryModes(t *testing.T) {
 	for _, mode := range []Mode{ModeAuto, Mode(99)} {
 		_, err := ParseSyntaxBytes([]byte("key = value\n"), Options{Mode: mode})
-		requireErrorCategory(t, err, ErrorCategoryInvalidMode)
+		_ = requireErrorCategory(t, err, ErrorCategoryInvalidMode)
 	}
 	if _, err := ParseReader(bytes.NewBufferString("key = value\n"), Options{Mode: ModeAuto}); err == nil {
 		t.Fatal("ParseReader accepted ModeAuto without a filename")
@@ -541,10 +541,10 @@ func TestParseEmptyAssignmentPathUsesInvalidKey(t *testing.T) {
 		limits:   limits,
 		semantic: &Config{Root: make(Table), Assertions: make(map[string]string)},
 	}
-	requireErrorCategory(t, doc.installLineSemantic(nil, String{S: "x"}), ErrorCategoryInvalidKey)
+	_ = requireErrorCategory(t, doc.installLineSemantic(nil, String{S: "x"}), ErrorCategoryInvalidKey)
 
 	p := &cfxParser{d: doc}
-	requireErrorCategory(t, p.installAssignment(nil, nil, String{S: "x"}, nil, 0), ErrorCategoryInvalidKey)
+	_ = requireErrorCategory(t, p.installAssignment(nil, nil, String{S: "x"}, nil, 0), ErrorCategoryInvalidKey)
 }
 
 func TestParseConfIniAccountBeforeInsert(t *testing.T) {

@@ -75,7 +75,7 @@ func replaceFile(path string, original, replacement []byte, info os.FileInfo) (S
 	if err != nil {
 		return StatusUnchanged, &Error{Op: "open", Path: directory, Err: err}
 	}
-	defer dir.Close()
+	defer func() { _ = dir.Close() }()
 	dirfd := int(dir.Fd())
 
 	if err := verifyDirectory(dirfd, directory); err != nil {
@@ -109,8 +109,8 @@ func replaceFile(path string, original, replacement []byte, info os.FileInfo) (S
 	committed := false
 	defer func() {
 		if !committed {
-			temp.Close()
-			syscall.Unlinkat(dirfd, tempName)
+			_ = temp.Close()
+			_ = syscall.Unlinkat(dirfd, tempName)
 		}
 	}()
 
@@ -198,7 +198,7 @@ func readTarget(dirfd int, name, path string, originalSize int) ([]byte, targetS
 		return nil, targetSnapshot{}, &Error{Op: "open", Path: path, Kind: kind, Err: err}
 	}
 	file := os.NewFile(uintptr(fd), name)
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	var stat syscall.Stat_t
 	if err := syscall.Fstat(fd, &stat); err != nil {
@@ -296,7 +296,7 @@ func verifyTemporary(dirfd int, tempName, target string, want syscall.Stat_t) er
 	if err != nil {
 		return &Error{Op: "verify", Path: target, Kind: ErrTempFile, Err: err}
 	}
-	defer syscall.Close(fd)
+	defer func() { _ = syscall.Close(fd) }()
 	var current syscall.Stat_t
 	if err := syscall.Fstat(fd, &current); err != nil {
 		return &Error{Op: "verify", Path: target, Kind: ErrTempFile, Err: err}

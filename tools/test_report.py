@@ -4,11 +4,11 @@ import importlib.util
 import io
 import json
 import os
-from pathlib import Path
 import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("test_reporter", Path(__file__).with_name("test-report.py"))
@@ -87,9 +87,8 @@ class ReporterTests(unittest.TestCase):
 
         args = SimpleNamespace(directory=logs, build_dir=build, make="make",
                                config="Release", verbose=False)
-        with patch.object(reporter, "run_suite", side_effect=fake_run):
-            with contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(reporter.local(args), 1)
+        with patch.object(reporter, "run_suite", side_effect=fake_run), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(reporter.local(args), 1)
         self.assertEqual(called, [name for name, _ in reporter.LOCAL_SUITES])
         result = reporter.read_json(logs / "results.json")
         self.assertIn("report_error", result)

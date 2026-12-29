@@ -351,10 +351,10 @@ func TestParseValueRequiresCfxMode(t *testing.T) {
 	}
 	for _, opts := range []Options{{}, {Mode: ModeAuto}} {
 		_, err := ParseValueBytes([]byte("1"), opts)
-		requireErrorCategory(t, err, ErrorCategoryInvalidMode)
+		_ = requireErrorCategory(t, err, ErrorCategoryInvalidMode)
 	}
 	_, err := ParseValueBytes([]byte("1"), Options{Mode: Mode(99)})
-	requireErrorCategory(t, err, ErrorCategoryInvalidMode)
+	_ = requireErrorCategory(t, err, ErrorCategoryInvalidMode)
 }
 
 func TestParseValueErrorsDoNotQuoteInput(t *testing.T) {
@@ -414,5 +414,5 @@ func TestParseValueAppliesLimits(t *testing.T) {
 	}
 
 	_, err = ParseValue("42", Options{Mode: ModeCfx, MaxInputBytes: -1})
-	requireErrorCategory(t, err, ErrorCategoryResourceLimit)
+	_ = requireErrorCategory(t, err, ErrorCategoryResourceLimit)
 }

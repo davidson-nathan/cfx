@@ -5,12 +5,6 @@ import (
 	"unicode/utf8"
 )
 
-func tokenAt(source []byte, kind SyntaxTokenKind, start, end int) SyntaxToken {
-	pos := makePosition(source, start)
-	return SyntaxToken{Kind: kind, Start: start, End: end, Line: pos.Line, Column: pos.Column,
-		Text: string(source[start:end])}
-}
-
 func tokenAtPosition(source []byte, kind SyntaxTokenKind, start, end, line, column int) SyntaxToken {
 	return SyntaxToken{Kind: kind, Start: start, End: end, Line: line, Column: column,
 		Text: string(source[start:end])}
@@ -56,7 +50,7 @@ func lexLineSyntax(source []byte, mode Mode, filename string) []SyntaxToken {
 		start := pos
 		tokenLine, tokenColumn := line, column
 		b := source[pos]
-		kind := SyntaxTokenError
+		var kind SyntaxTokenKind
 		switch {
 		case b == '\n':
 			pos++
@@ -322,11 +316,6 @@ func isNumericCandidateChar(b byte) bool {
 	default:
 		return false
 	}
-}
-
-func numericToken(source []byte, start, end int) SyntaxToken {
-	text := string(source[start:end])
-	return tokenAt(source, numericTokenKindText(text), start, end)
 }
 
 func numericTokenKind(source []byte, start, end int) SyntaxTokenKind {

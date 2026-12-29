@@ -887,15 +887,6 @@ func declarationRemovalEnd(d *SyntaxDocument, st *statement) int {
 	return end
 }
 
-func (d *SyntaxDocument) applyEdit(replacements ...sourceReplacement) error {
-	if d == nil {
-		return &Error{Category: ErrorCategoryInvalidEditOperation, Message: "nil SyntaxDocument"}
-	}
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	return d.applyEditLocked(replacements...)
-}
-
 func (d *SyntaxDocument) applyEditAt(revision uint64, replacements ...sourceReplacement) error {
 	if d == nil {
 		return &Error{Category: ErrorCategoryInvalidEditOperation, Message: "nil SyntaxDocument"}
@@ -1081,7 +1072,7 @@ func adoptIDs(old, next *SyntaxDocument, replacements []sourceReplacement) {
 		newID++
 	}
 	next.state.nodes = make(map[SyntaxNodeID]*nodeData, len(next.state.nodes))
-	var maxID SyntaxNodeID = rootID
+	maxID := rootID
 	for _, node := range append([]*nodeData{next.state.rootNode}, candidates...) {
 		if node.id > maxID {
 			maxID = node.id
@@ -1217,11 +1208,11 @@ func editReflectValue(rv reflect.Value, active map[sourceVisitKey]bool) (Value, 
 	if !rv.IsValid() {
 		return Null{}, nil
 	}
-	if rv.Kind() == reflect.Interface || rv.Kind() == reflect.Ptr {
+	if rv.Kind() == reflect.Interface || rv.Kind() == reflect.Pointer {
 		if rv.IsNil() {
 			return Null{}, nil
 		}
-		if rv.Kind() == reflect.Ptr {
+		if rv.Kind() == reflect.Pointer {
 			key := sourceVisitKey{kind: rv.Kind(), ptr: rv.Pointer()}
 			if active[key] {
 				return nil, fmt.Errorf("cyclic edit value")

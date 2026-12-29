@@ -1,14 +1,16 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import type { ProcessOptions } from './process-types';
 import { spawn } from 'node:child_process';
+import { executableError } from './error-guidance';
 
 // Resolve to null on any failure. Only complete successful stdout is usable.
-export function formatText(command: string, source: string, { timeout = 15000, spawnProcess = spawn }: ProcessOptions = {}) {
+export function formatText(command: string, source: string,
+  { timeout = 15000, spawnProcess = spawn, onFailure }: ProcessOptions & { onFailure?: (message: string) => void } = {}) {
   let child: ChildProcessWithoutNullStreams | undefined, timer: NodeJS.Timeout | undefined, done = false;
   let resolve!: (value: string | null) => void;
   const promise = new Promise<string | null>(r => { resolve = r; });
   const chunks: Buffer[] = [];
-  let size = 0;
+  let size = 0, stderr = '';
   function finish(value: string | null) {
     if (done) return;
     done = true;
@@ -19,22 +21,32 @@ export function formatText(command: string, source: string, { timeout = 15000, s
     if (child && !child.killed) child.kill('SIGKILL');
     finish(null);
   }
+  function fail(message: string) {
+    if (done) return;
+    onFailure?.(message);
+    cancel();
+  }
   try {
     child = spawnProcess(command, ['fmt', '--mode', 'cfx', '-'], {
       windowsHide: true, stdio: ['pipe', 'pipe', 'pipe']
     });
-    child.on('error', () => finish(null));
-    child.stdin.on('error', () => finish(null));
-    child.stderr.resume();
+    child.on('error', error => fail(executableError(error)));
+    child.stdin.on('error', () => {}); // The CLI may exit before reading all input.
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(0, 8192); });
     child.stdout.on('data', chunk => {
       size += chunk.length;
-      if (size > 64 * 1024 * 1024) cancel();
+      if (size > 64 * 1024 * 1024) fail('Formatted output exceeded 64 MiB. Format a smaller document.');
       else chunks.push(Buffer.from(chunk));
     });
-    child.on('close', code => finish(code === 0 ? Buffer.concat(chunks).toString('utf8') : null));
-    timer = setTimeout(cancel, timeout);
+    child.on('close', code => {
+      if (code === 0) finish(Buffer.concat(chunks).toString('utf8'));
+      else fail('CFX formatting failed. ' + (stderr.trim() || 'The CLI stopped without returning a result.') +
+        ' Run CFX: Validate Document to locate syntax errors, or CFX: Check CLI to check the executable.');
+    });
+    timer = setTimeout(() => fail('CFX formatting timed out. Try a smaller document and run CFX: Check CLI.'), timeout);
     child.stdin.end(source, 'utf8');
-  } catch { cancel(); }
+  } catch (error) { fail(executableError(error)); }
   return { promise, cancel };
 }
 

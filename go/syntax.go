@@ -817,11 +817,9 @@ func (d *SyntaxDocument) checkRetainedCommentLimit() error {
 			end++
 			lineEndingBytes++
 			if end < len(d.source) && d.source[end] == '\n' {
-				end++
 				lineEndingBytes++
 			}
 		} else if end < len(d.source) && d.source[end] == '\n' {
-			end++
 			lineEndingBytes++
 		}
 		total += commentBytes + int64(lineEndingBytes)

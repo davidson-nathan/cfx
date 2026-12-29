@@ -26,8 +26,8 @@ selected implementation on a shared case outcome.
 EOF
 }
 
-SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-REPO_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
+SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+REPO_ROOT=$(CDPATH='' cd -- "$SCRIPT_DIR/.." && pwd)
 
 TARGETS=()
 PARTIAL=0
@@ -95,7 +95,7 @@ WORK_ROOT=$WORK_DIR
 if [[ -z "$REPORT_PATH" ]]; then
 	REPORT_PATH=$WORK_ROOT/report.json
 fi
-WORK_ROOT=$(CDPATH= cd -- "$WORK_ROOT" && pwd)
+WORK_ROOT=$(CDPATH='' cd -- "$WORK_ROOT" && pwd)
 WORK_DIR=$(mktemp -d "$WORK_ROOT/run.XXXXXXXX")
 LOG_DIR=$WORK_DIR/logs
 CASE_DIR=$WORK_DIR/cases
@@ -641,21 +641,6 @@ for target in "${TARGETS[@]}"; do
 		cat "$LOG_DIR/$target.log"
 	fi
 done
-
-if [[ $PARTIAL -eq 0 ]]; then
-	echo "Checking release and development version contracts"
-	if bash "$REPO_ROOT/tools/test-versioning.sh" >"$LOG_DIR/versioning.log" 2>&1; then
-		VERSIONING_STATUS=passed
-	else
-		VERSIONING_STATUS=failed
-		OVERALL_RC=1
-		echo "tools/test-cross-language.sh: version checks failed (see $LOG_DIR/versioning.log)" >&2
-	fi
-	if [[ ${CFX_TEST_VERBOSE:-0} == 1 ]]; then
-		cat "$LOG_DIR/versioning.log"
-	fi
-	printf ' %-16s %s\n' versioning "$VERSIONING_STATUS"
-fi
 
 # Mark non-selected implementations as not_run for the report.
 for impl in "${IMPLEMENTATIONS[@]}"; do

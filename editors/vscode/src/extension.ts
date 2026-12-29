@@ -1,33 +1,38 @@
+import { registerSemanticTokens } from './semantic-tokens';
+import { registerInlayHints } from './inlay-hints';
 
 import * as vscode from 'vscode';
-import { existsSync } from 'node:fs';
-import * as path from 'node:path';
-import { analyze, diagnosticOffsets } from './editing';
+import { analyze } from './editing';
+import { toDiagnostic } from './diagnostics';
+import { explainDiagnostic } from './diagnostic-guidance';
+import { registerQuickFixes } from './quick-fixes';
+import { registerLanguage } from './language';
+import { registerCommands } from './commands';
+import { registerWorkspaceTools } from './workspace-tools';
 import { completions } from './completions';
 import { validateText } from './validation';
 import { formatText, minimalEdit } from './format';
 import { historyKey, mergeHistory } from './history';
+import { executable } from './cli';
+import { showFailure } from './notifications';
 
 const isCfx = (doc: vscode.TextDocument) => doc.languageId === 'cfx';
 const linesOf = (doc: vscode.TextDocument) => doc.getText().split(/\r?\n/);
 
-function parserDiagnostic(doc: vscode.TextDocument, error: string) {
-  const match = /^cfx: ([1-9]\d*):([1-9]\d*): /.exec(error);
-  let range = new vscode.Range(0, 0, 0, 0);
-  if (match && Number(match[1]) <= doc.lineCount) {
-    const line = Number(match[1]) - 1;
-    const [start, end] = diagnosticOffsets(doc.lineAt(line).text, Number(match[2]), line === 0);
-    range = new vscode.Range(line, start, line, end);
-  }
-  const diagnostic = new vscode.Diagnostic(range, match ? error.slice(match[0].length) : error);
-  diagnostic.source = 'cfx';
-  return diagnostic;
-}
-
-function registerValidation(context: vscode.ExtensionContext) {
+function registerValidation(context: vscode.ExtensionContext, output: vscode.OutputChannel) {
   const diagnostics = vscode.languages.createDiagnosticCollection('cfx');
   const pending = new Map<vscode.TextDocument, { version: number; timer?: NodeJS.Timeout; process?: ReturnType<typeof validateText> }>();
-  const bundled = path.join(__dirname, '..', 'bin', process.platform === 'win32' ? 'cfx.exe' : 'cfx');
+  const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 10);
+  const states = new Map<vscode.TextDocument, string>();
+  const failures = new Map<vscode.TextDocument, string>();
+  function refreshStatus() {
+    const doc = vscode.window.activeTextEditor?.document;
+    if (!doc || !isCfx(doc)) { status.hide(); return; }
+    status.text = '$(check) CFX ' + (states.get(doc) || 'Ready');
+    status.tooltip = failures.get(doc) || 'Validate CFX document';
+    status.command = 'cfx.validate';
+    status.show();
+  }
   function cancel(doc: vscode.TextDocument) {
     const job = pending.get(doc);
     if (!job) return;
@@ -35,48 +40,73 @@ function registerValidation(context: vscode.ExtensionContext) {
     clearTimeout(job.timer);
     job.process?.cancel();
   }
-  function validate(doc: vscode.TextDocument, manual = false) {
+  function validate(doc: vscode.TextDocument, manual = false, onSave = false) {
     cancel(doc);
     diagnostics.delete(doc.uri);
     if (!isCfx(doc)) return;
+    if (!manual && !onSave && vscode.workspace.getConfiguration('cfx', doc.uri).get<string>('validation') !== 'live') return;
+    states.set(doc, 'Checking');
+    refreshStatus();
     const job: { version: number; timer?: NodeJS.Timeout; process?: ReturnType<typeof validateText> } = { version: doc.version };
     pending.set(doc, job);
     job.timer = setTimeout(async () => {
-      const command = vscode.workspace.getConfiguration('cfx', doc.uri).get<string>('executable') ||
-        (existsSync(bundled) ? bundled : 'cfx');
+      const command = executable(vscode.workspace.getConfiguration('cfx', doc.uri).get<string>('executable'));
       job.process = validateText(command, doc.getText());
       const result = await job.process.promise;
       if (pending.get(doc) !== job) return;
       pending.delete(doc);
       if (doc.isClosed || doc.version !== job.version) return;
       if (result.kind === 'invalid') {
-        diagnostics.set(doc.uri, [parserDiagnostic(doc, result.message)]);
+        failures.delete(doc);
+        states.set(doc, 'Invalid');
+        if (result.diagnostic) diagnostics.set(doc.uri, [toDiagnostic(doc, result.diagnostic)]);
+        else diagnostics.set(doc.uri, [new vscode.Diagnostic(new vscode.Range(0, 0, 0, 0), result.message)]);
         if (manual) void vscode.commands.executeCommand('workbench.actions.view.problems');
-      } else if (manual && result.kind === 'valid') {
-        void vscode.window.showInformationMessage('CFX validation passed.');
-      } else if (manual && result.kind !== 'cancelled') {
-        void vscode.window.showWarningMessage('message' in result ? result.message : 'CFX validation failed.');
+      } else if (result.kind === 'valid') {
+        failures.delete(doc);
+        states.set(doc, 'Valid');
+        if (manual) void vscode.window.showInformationMessage('CFX validation passed.');
+      } else if ('message' in result) {
+        states.set(doc, 'Unavailable');
+        if (failures.get(doc) !== result.message) output.appendLine(result.message);
+        failures.set(doc, result.message);
+        if (manual) void showFailure('validation', result.message, output);
       }
+      refreshStatus();
     }, manual ? 0 : 300);
   }
-  context.subscriptions.push(diagnostics,
+  context.subscriptions.push(diagnostics, status,
+    vscode.window.onDidChangeActiveTextEditor(refreshStatus),
+    vscode.workspace.onDidSaveTextDocument(doc => {
+      if (isCfx(doc) && vscode.workspace.getConfiguration('cfx', doc.uri).get<string>('validation') === 'save') validate(doc, false, true);
+    }),
     new vscode.Disposable(() => { for (const doc of pending.keys()) cancel(doc); }),
     vscode.workspace.onDidOpenTextDocument(doc => { if (isCfx(doc)) validate(doc); }),
-    vscode.workspace.onDidChangeTextDocument(e => { if (isCfx(e.document)) validate(e.document); }),
+    vscode.workspace.onDidChangeTextDocument(e => {
+      if (!isCfx(e.document)) return;
+      states.delete(e.document);
+      validate(e.document);
+      refreshStatus();
+    }),
     vscode.workspace.onDidChangeConfiguration(e => {
-      if (e.affectsConfiguration('cfx.executable')) {
+      if (e.affectsConfiguration('cfx.executable') || e.affectsConfiguration('cfx.validation')) {
         vscode.workspace.textDocuments.filter(isCfx).forEach(doc => validate(doc));
       }
     }),
     vscode.workspace.onDidCloseTextDocument(doc => {
       cancel(doc);
+      states.delete(doc);
+      failures.delete(doc);
       diagnostics.delete(doc.uri);
     }),
     vscode.commands.registerCommand('cfx.validate', () => {
       const doc = vscode.window.activeTextEditor?.document;
       if (doc && isCfx(doc)) validate(doc, true);
+      else void vscode.window.showWarningMessage('Select a CFX document, then run CFX: Validate Document.');
     }));
   vscode.workspace.textDocuments.filter(isCfx).forEach(doc => validate(doc));
+  refreshStatus();
+  return diagnostics;
 }
 
 function registerCompletions(context: vscode.ExtensionContext) {
@@ -131,29 +161,56 @@ function registerCompletions(context: vscode.ExtensionContext) {
 }
 
 export function activate(context: vscode.ExtensionContext) {
-  registerValidation(context);
+  const output = vscode.window.createOutputChannel('CFX');
+  const diagnostics = registerValidation(context, output);
+  context.subscriptions.push(output);
   registerCompletions(context);
+  registerLanguage(context);
+  registerSemanticTokens(context);
+  registerInlayHints(context);
+  registerQuickFixes(context, output);
+  registerCommands(context, output);
+  registerWorkspaceTools(context, diagnostics, output);
+  let manualFormatting = false;
   context.subscriptions.push(vscode.languages.registerDocumentFormattingEditProvider('cfx', {
     async provideDocumentFormattingEdits(doc, _options, token) {
       const version = doc.version, source = doc.getText();
-      const command = vscode.workspace.getConfiguration('cfx', doc.uri).get<string>('executable') ||
-        (existsSync(path.join(__dirname, '..', 'bin', process.platform === 'win32' ? 'cfx.exe' : 'cfx'))
-          ? path.join(__dirname, '..', 'bin', process.platform === 'win32' ? 'cfx.exe' : 'cfx') : 'cfx');
-      const job = formatText(command, source);
+      const command = executable(vscode.workspace.getConfiguration('cfx', doc.uri).get<string>('executable'));
+      const manual = manualFormatting;
+      const job = formatText(command, source, { onFailure: message => {
+        void (async () => {
+          let detail = message;
+          if (message.startsWith('CFX formatting failed.')) {
+            const result = await validateText(command, source).promise;
+            if (result.kind === 'invalid' && result.diagnostic) {
+              const issue = result.diagnostic;
+              detail = 'The document has a syntax error at ' + issue.position?.line + ':' + issue.position?.column +
+                '. ' + explainDiagnostic(issue.category, issue.message);
+            }
+          }
+          if (manual) await showFailure('formatting', detail, output);
+          else output.appendLine(detail);
+        })();
+      } });
       const subscription = token?.onCancellationRequested(() => job.cancel());
       if (token?.isCancellationRequested) job.cancel();
       try {
         const result = await job.promise;
-        if (result === null || token?.isCancellationRequested || doc.isClosed || doc.version !== version) return [];
+        if (result === null) {
+          return [];
+        }
+        if (token?.isCancellationRequested || doc.isClosed || doc.version !== version) return [];
         const edit = minimalEdit(source, result);
         return edit ? [vscode.TextEdit.replace(
           new vscode.Range(doc.positionAt(edit.start), doc.positionAt(edit.end)), edit.text)] : [];
       } finally { subscription?.dispose(); }
     }
-  }), vscode.commands.registerCommand('cfx.format', () => {
+  }), vscode.commands.registerCommand('cfx.format', async () => {
     if (vscode.window.activeTextEditor?.document.languageId === 'cfx') {
-      return vscode.commands.executeCommand('editor.action.formatDocument');
-    }
+      manualFormatting = true;
+      try { await vscode.commands.executeCommand('editor.action.formatDocument'); }
+      finally { manualFormatting = false; }
+    } else void vscode.window.showWarningMessage('Select a CFX document before formatting.');
   }));
 }
 

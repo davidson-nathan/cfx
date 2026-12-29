@@ -1,99 +1,179 @@
 # CFX for Visual Studio Code
 
-Write **CFX (Config Format eXtended)** files with syntax highlighting, contextual
-completions, and formatting. The CFX parser checks your configuration as you type
-using the bundled `cfx` executable.
+Edit and validate Config Format eXtended (`.cfx`) files directly in VS Code.
+Navigate declarations, fix common errors, and compare or modify configurations
+from the editor.
 
-[Language specification](../../docs/cfx-language-specification.md) · [Install CFX](../../README.md#install) · [Report an issue](https://github.com/davidson-nathan/cfx/issues)
+## Installation
 
-## Install
-
-Install CFX from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=nathansan.cfx)
-or run the following command.
+Install [CFX from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=nathansan.cfx)
+or run
 
 ```sh
 code --install-extension nathansan.cfx
 ```
 
-Open a `.cfx` file and check that the status bar shows **CFX**.
+Alternatively, download the VSIX for your platform from
+[GitHub Releases](https://github.com/davidson-nathan/cfx/releases) and run
+**Extensions: Install from VSIX...** in the Command Palette.
 
-## Try it in a file
+Requires VS Code 1.85 or newer. The extension bundles the CFX CLI for Linux
+x64 and arm64, macOS x64 and arm64, and Windows x64. For other platforms, see
+[Set up the CLI](#set-up-the-cli).
 
-Create `service.cfx` and paste this example.
+## Get started
+
+1. Open a `.cfx` file or create one with the example below.
+2. Review errors in **Problems** as you edit.
+3. Use **Outline** to browse sections and keys, or run **CFX: Check CLI** to
+   verify formatting and validation support.
 
 ```cfx
 [service]
 port:int = 8080
 enabled:bool = true
-features = ["metrics", "tracing"]
 
 [[upstreams]]
-host = "primary.example.com"
-weight = 80
+host = "primary.example"
 ---
-host = "backup.example.com"
-weight = 20
+host = "backup.example"
 ```
 
-Add another `---` at the end of the file. On the next line, press **Ctrl+Space**
-to suggest `host` and `weight` for the new upstream. Each entry has its own keys.
+## Feature highlights and improvements
 
-## Completions
+- **Quick Fixes** suggest corrections for supported type errors, missing
+  punctuation or values, unclosed headers or strings, and duplicate scalar
+  assignments. The proposed document is validated before a fix is applied.
+- **Workspace navigation** finds declarations with matching paths and searches
+  symbols across CFX files.
+- **Context-aware completion** suggests keys, sections, type assertions, and
+  values. Saved key and section names are remembered per workspace folder.
+- **Configuration tools** compare, merge, query, convert, and edit values from
+  the Command Palette.
+- **Validation and formatting** support live checks, workspace validation,
+  formatting checks, and Format on Save.
+- **Semantic highlighting** distinguishes section paths, keys, type assertions,
+  and scalar values. **Inlay hints** show inferred value types for untyped keys,
+  including recognizable inline table entries.
 
-| Where you type | What CFX suggests |
+## Edit and navigate
+
+Use **Ctrl+Space** to request suggestions. Type a snippet prefix such as
+`cfx-section` or `cfx-type` to insert a section or typed assignment. Other
+prefixes include `cfx`, `cfx-array-table`, and `cfx-multiline`. Press **Tab**
+to move between snippet fields.
+
+Use **Go to Definition** to navigate to an enclosing section when available.
+Hover over a declaration to see its path and type information. **Go to Symbol
+in Workspace** searches CFX declarations across the workspace.
+
+**Find All References** lists declarations with the same path. Matching paths
+in different files may represent independent settings. **Rename Symbol**
+renames a unique leaf assignment in the current document. Sections and other
+files are outside the rename scope.
+
+Sections, array entries, multiline values, and block comments can be folded.
+**Expand Selection** grows a selection through the surrounding structure.
+For supported diagnostics, open **Quick Fix** from the lightbulb or press
+**Ctrl+.** (**Cmd+.** on macOS). If other errors remain, fix them first so the
+complete document can pass validation.
+
+## Format and validate
+
+Run **CFX: Format Document** or **Format Document** to format the current text,
+including unsaved edits. Formatting adjusts spacing around single-line
+assignments and preserves comments and other layout. To format on save, add
+the following to your VS Code settings.
+
+```json
+{
+  "[cfx]": {
+    "editor.formatOnSave": true
+  }
+}
+```
+
+Validation runs as you type by default. Select the CFX status indicator or run
+**CFX: Validate Document** to check the active document. **CFX: Check Formatting**
+reports whether formatting is needed without changing the text.
+
+## Manage configurations
+
+Run these commands from the Command Palette.
+
+| Command | Purpose |
 | --- | --- |
-| After `[` or `[[` | Known section names |
-| At the start of a line | Fields from the current section, followed by common keys |
-| After `port:` | Type assertions such as `int`, `float`, and `number` |
-| After `enabled:bool =` | `true` and `false` |
+| **CFX: Compare Configurations** | Compare the active text with a saved CFX file. Comments and formatting are ignored. |
+| **CFX: Merge Configurations** | Choose saved files, their order, and a conflict policy. Review the result in a new document. |
+| **CFX: Run Query** | Run a query against the active text and open the result in a new document. |
+| **CFX: Set Value** | Set an assignment using a key path and CFX literal. |
+| **CFX: Delete Key** | Delete an assignment by key path. |
+| **CFX: Convert Configuration** | Convert an open CFX, CONF, or INI document to a new document. |
+| **CFX: Validate Workspace** | Check workspace CFX files and report errors in Problems. |
 
-Type a key prefix such as `va` to suggest `value` from anywhere in the open
-document. Keys in the current section appear first. Already assigned keys are
-hidden on an empty line but remain available when you type their prefix.
+For example, run **CFX: Set Value**, select `service.port`, and enter `9090`.
+Set and delete edits can be undone in VS Code. For the example above,
+**CFX: Run Query** accepts `{port: .service.port}`. Selected text can prefill
+the query prompt.
 
-After `value = "`, type a prefix such as `las` to suggest `"last"` from
-the open document. Strings from the same key and section appear first. Use
-**Ctrl+Space** if suggestions do not open automatically. Comments and multiline
-string bodies do not offer suggestions.
+Queries and conversions produce canonical output and may omit comments and
+type assertions. CONF and INI support string values and one section level.
+Conversion fails when the target format cannot represent a value.
 
-CFX remembers bounded lists of section and field names from saved files in each
-workspace folder. Values are never saved to completion history. Quoted keys and
-dotted paths are supported where the editing context can be determined.
+Workspace validation excludes `node_modules`, `.git`, and `build` directories
+and stops if more than 5,000 CFX files are found.
 
-## Validation and formatting
+## Set up the CLI
 
-Run **CFX: Validate Document** from the Command Palette to check the current
-file. Open **Problems** to read parser errors. For example, changing
-`port:int = 8080` to `port:int = "8080"` produces a type mismatch.
+The bundled CLI is used by default on supported platforms. To use another
+installation, set `cfx.executable` to its full path in **Settings**. When no
+path is set and a bundled CLI is unavailable, the extension searches PATH.
+Run **CFX: Check CLI** to verify the selected executable.
 
-Validation uses the `cfx` executable bundled with the extension on Linux x64
-and ARM64, macOS Intel and Apple silicon, and Windows x64. VS Code selects the
-matching package for your platform. Linux packages are shared by Debian,
-Fedora, and other glibc-based distributions. To use another installation, set
-`cfx.executable` to its full path in **User Settings**.
+For remote sessions, the executable must be available on the extension host.
 
-Validation also runs on unsaved and untitled CFX documents. Changes clear old
-diagnostics immediately and validation resumes after a short delay. If the
-executable is unavailable or times out, manual validation reports the problem.
-Automatic validation stays quiet until the executable works again.
+## Settings
 
-Run **Format Document** to format the current unsaved CFX text using
-`cfx fmt`. The bundled executable or configured override supplies the
-formatting rules. If the executable fails, times out, or the document changes
-during formatting, the extension leaves the document unchanged. Completions
-continue to use the editor's lightweight scanner.
+| Setting | Default | Description |
+| --- | --- | --- |
+| `cfx.executable` | `""` | Full path to a compatible CFX CLI. |
+| `cfx.validation` | `live` | Use `live` while editing, `save` to validate on save, or `off` for manual validation. |
 
-## Snippets
+## Troubleshooting
 
-Type `cfx` and press **Ctrl+Space** to browse snippets. Press **Tab** to move
-between fields.
+- **Formatting or validation is unavailable:** Run **CFX: Check CLI**, then
+  check `cfx.executable` if needed.
+- **A command fails:** Run **CFX: Show Output** for details. Check the active
+  document and any errors in **Problems**.
+- **Formatting did not apply:** The document stays unchanged if the CLI fails
+  or the text changes during formatting.
 
-| Prefix | Inserts |
-| --- | --- |
-| `cfx` | Key and value |
-| `cfx-type` | Assignment with a choice of type assertions |
-| `cfx-section` | Section header |
-| `cfx-array-table` | Array of tables header |
-| `cfx-multiline` | Triple-quoted string |
+## Develop the extension
 
-Custom `cfx.executable` paths must point to a compatible `cfx` executable.
+From the repository root, install the locked dependencies and build a VSIX
+for the host platform.
+
+```sh
+pnpm --dir editors/vscode install --frozen-lockfile
+make package-vscode
+```
+
+Packages are written to `build/packages/vscode/<target>/`. Select a target
+with `make package-vscode VS_CODE_TARGET=linux-x64`, or use
+`VS_CODE_TARGET=all` to package all supported targets.
+
+Run `pnpm --dir editors/vscode run watch` for watch mode. Run
+`make test-vscode` for unit tests or `make test-vscode HOST=1` for
+extension-host tests with VS Code installed.
+
+[CLI guide](https://github.com/davidson-nathan/cfx/blob/main/cmd/cfx/README.md) ·
+[Language specification](https://github.com/davidson-nathan/cfx/blob/main/docs/cfx-language-specification.md) ·
+[Report an issue](https://github.com/davidson-nathan/cfx/issues)
+
+## Source layout
+
+Production TypeScript lives in `src/` and compiles to `out/`. Diagnostic
+explanations live in `diagnostic-guidance.ts`, corrective edits in
+`quick-fixes.ts`, and CLI recovery messages in `error-guidance.ts`.
+Unit tests live in `test/` and run with `npm test` from this directory or
+`make test-vscode` from the repository root. Extension-host tests use `make test-vscode HOST=1`.

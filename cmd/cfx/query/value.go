@@ -43,7 +43,7 @@ func Float(v float64) Value           { return Value{Kind: NumberKind, Number: N
 func Array(v ...Value) Value          { return Value{Kind: ArrayKind, Array: v} }
 func Object(v map[string]Value) Value { return Value{Kind: ObjectKind, Object: v} }
 
-func (v Value) Truthy() bool { return v.Kind != NullKind && !(v.Kind == BoolKind && !v.Bool) }
+func (v Value) Truthy() bool { return v.Kind != NullKind && (v.Kind != BoolKind || v.Bool) }
 
 func (v Value) TypeName() string {
 	return [...]string{"null", "boolean", "number", "string", "array", "object"}[v.Kind]

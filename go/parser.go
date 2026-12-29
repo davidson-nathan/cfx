@@ -1633,7 +1633,7 @@ func isTypeName(text string) bool {
 		return false
 	}
 	for i := 0; i < len(text); i++ {
-		if !((text[i] >= 'a' && text[i] <= 'z') || (text[i] >= 'A' && text[i] <= 'Z')) {
+		if (text[i] < 'a' || text[i] > 'z') && (text[i] < 'A' || text[i] > 'Z') {
 			return false
 		}
 	}
@@ -1656,7 +1656,7 @@ func assertionAccepts(name string, value Value) bool {
 		}
 		if integer, ok := value.(Int); ok {
 			f := float64(integer.I)
-			return int64(f) == integer.I && !math.IsInf(f, 0)
+			return int64(f) == integer.I
 		}
 		return false
 	}
@@ -1771,7 +1771,7 @@ func decodeCFXString(raw string, offset int, multiline bool) (string, *valuePars
 			return "", &valueParseError{ErrorCategoryInvalidUTF8, bodyOffset + pos, "invalid UTF-8 encoding"}
 		}
 		if r < 0x20 || (r >= 0x7f && r <= 0x9f) {
-			if !(multiline && r == '\t') {
+			if !multiline || r != '\t' {
 				return "", &valueParseError{ErrorCategoryInvalidString, bodyOffset + pos, "control character in string"}
 			}
 		}
@@ -2105,7 +2105,7 @@ func (d *SyntaxDocument) parseLineAssignment(line physicalLine, start int, curre
 
 	var value Value
 	var valueStart, valueEnd int
-	var commentStart = -1
+	var commentStart int
 	var err error
 	if d.mode == ModeConf {
 		value, valueStart, valueEnd, commentStart, err = d.parseConfValue(valueBase, end)
@@ -2704,7 +2704,6 @@ func sectionArrayEntryPath(path []string) []string {
 }
 
 func lastArrayIndex(path []string) (position, index int, ok bool) {
-	position = -1
 	for i := len(path) - 1; i >= 0; i-- {
 		if index, ok := pathIndexComponent(path[i]); ok {
 			return i, index, true

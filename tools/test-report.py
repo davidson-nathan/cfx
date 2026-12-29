@@ -3,12 +3,12 @@
 import argparse
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 LABELS = {
@@ -149,8 +149,8 @@ def summarize(directory, names=None, cross_report=None, github=False, report_err
             if not any(r["name"] == name for r in results):
                 md.append(f"| {label(name)} | NOT RUN | — | — |")
     if cross:
-        md.extend(["", f"Shared fixtures: {cross.get('fixture_case_count', 'unknown')} cases. "
-                   f"Versioning: {cross.get('versioning', {}).get('status', 'unknown')}.",
+        md.extend(["", (f"Shared fixtures: {cross.get('fixture_case_count', 'unknown')} cases. "
+                   f"Versioning: {cross.get('versioning', {}).get('status', 'unknown')}."),
                    "", "| Target | Status |", "|---|---|"])
         for name in cross.get("targets_requested", []):
             info = cross.get("implementations", {}).get(name, {})

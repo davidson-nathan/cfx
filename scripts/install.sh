@@ -518,9 +518,10 @@ step 3 'Install files'
 mkdir -p "$prefix" || fail "Cannot create $prefix. Choose a writable user directory."
 prefix=$(CDPATH='' cd -P "$prefix" && pwd -P)
 if [ -e "$prefix/bin/cfx" ]; then
-  [ -f "$prefix/bin/cfx" ] && [ -f "$prefix/share/cfx/cli.cksum" ] &&
-    [ "$(cksum < "$prefix/bin/cfx")" = "$(cat "$prefix/share/cfx/cli.cksum")" ] ||
+  if [ ! -f "$prefix/bin/cfx" ] || [ ! -f "$prefix/share/cfx/cli.cksum" ] ||
+     [ "$(cksum < "$prefix/bin/cfx")" != "$(cat "$prefix/share/cfx/cli.cksum")" ]; then
     fail 'Existing cfx is not recognized as installer-owned. Move it before installing.'
+  fi
 fi
 cp -R "$package/." "$prefix/" || fail "Cannot copy files to $prefix."
 mkdir -p "$prefix/share/cfx"

@@ -87,14 +87,14 @@ func main() {
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 || (len(args) == 1 && (args[0] == "--help" || args[0] == "-h")) {
 		if err := writeAll(stdout, []byte(rootUsage)); err != nil {
-			fmt.Fprintf(stderr, "cfx: output error: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "cfx: output error: %v\n", err)
 			return 1
 		}
 		return 0
 	}
 	if len(args) == 1 && args[0] == "--version" {
 		if err := writeAll(stdout, []byte("cfx "+cfx.Version()+"\n")); err != nil {
-			fmt.Fprintf(stderr, "cfx: output error: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "cfx: output error: %v\n", err)
 			return 1
 		}
 		return 0
@@ -115,7 +115,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "delete":
 		return runDelete(args[1:], stdin, stdout, stderr)
 	default:
-		fmt.Fprintf(stderr, "cfx: unknown command %q\nTry 'cfx --help' for usage.\n", args[0])
+		_, _ = fmt.Fprintf(stderr, "cfx: unknown command %q\nTry 'cfx --help' for usage.\n", args[0])
 		return 2
 	}
 }
@@ -124,47 +124,47 @@ func runQuery(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	opts, help, err := parseArgs(args)
 	if help && err == nil {
 		if _, err := io.WriteString(stdout, usage); err != nil {
-			fmt.Fprintf(stderr, "cfx: output error: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "cfx: output error: %v\n", err)
 			return 1
 		}
 		return 0
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "cfx: %v\nTry 'cfx query --help' for usage.\n", err)
+		_, _ = fmt.Fprintf(stderr, "cfx: %v\nTry 'cfx query --help' for usage.\n", err)
 		return 2
 	}
 	if err := validateOptions(opts); err != nil {
-		fmt.Fprintf(stderr, "cfx: %v\nTry 'cfx query --help' for usage.\n", err)
+		_, _ = fmt.Fprintf(stderr, "cfx: %v\nTry 'cfx query --help' for usage.\n", err)
 		return 2
 	}
 
 	queryText, err := loadQuery(opts)
 	if err != nil {
-		fmt.Fprintf(stderr, "cfx: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "cfx: %v\n", err)
 		return 1
 	}
 	if !utf8.ValidString(queryText) {
-		fmt.Fprintln(stderr, "cfx: query file is not valid UTF-8")
+		_, _ = fmt.Fprintln(stderr, "cfx: query file is not valid UTF-8")
 		return 1
 	}
 	program, err := query.Parse(queryText, opts.limits)
 	if err != nil {
-		fmt.Fprintln(stderr, err)
+		_, _ = fmt.Fprintln(stderr, err)
 		return 1
 	}
 
 	effectiveMode, err := config.ResolveInputMode(opts.mode, opts.path, opts.nullInput)
 	if err != nil {
-		fmt.Fprintln(stderr, err)
+		_, _ = fmt.Fprintln(stderr, err)
 		return 1
 	}
 	if err := program.CheckNestedPaths(effectiveMode.NestedPathAllowed()); err != nil {
-		fmt.Fprintln(stderr, err)
+		_, _ = fmt.Fprintln(stderr, err)
 		return 1
 	}
 	format, err := config.ParseOutputName(opts.output, effectiveMode)
 	if err != nil {
-		fmt.Fprintf(stderr, "cfx: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "cfx: %v\n", err)
 		return 2
 	}
 
@@ -175,7 +175,7 @@ func runQuery(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	} else {
 		doc, loadErr := loadInputDocument(opts.path, stdin, effectiveMode, opts.limits)
 		if loadErr != nil {
-			fmt.Fprintln(stderr, loadErr)
+			_, _ = fmt.Fprintln(stderr, loadErr)
 			return 1
 		}
 		input = doc.QueryRoot()
@@ -186,7 +186,7 @@ func runQuery(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	results, err := program.Evaluate(input)
 	if err != nil {
-		fmt.Fprintln(stderr, err)
+		_, _ = fmt.Fprintln(stderr, err)
 		return 1
 	}
 	var output bytes.Buffer
@@ -194,14 +194,14 @@ func runQuery(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	for i, result := range results {
 		encoded, err := config.EncodeCanonical(result, format, assertions, configLimits(opts.limits), i)
 		if err != nil {
-			fmt.Fprintln(stderr, err)
+			_, _ = fmt.Fprintln(stderr, err)
 			return 1
 		}
 		if len(encoded) == 0 || encoded[len(encoded)-1] != '\n' {
 			encoded = append(encoded, '\n')
 		}
 		if int64(output.Len())+int64(len(encoded)) > maxOutput {
-			fmt.Fprintln(stderr, "cfx: output byte limit exceeded")
+			_, _ = fmt.Fprintln(stderr, "cfx: output byte limit exceeded")
 			return 1
 		}
 		output.Write(encoded)
@@ -210,7 +210,7 @@ func runQuery(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 1
 	}
 	if err := writeAll(stdout, output.Bytes()); err != nil {
-		fmt.Fprintf(stderr, "cfx: output error: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "cfx: output error: %v\n", err)
 		return 1
 	}
 	return 0
@@ -341,7 +341,7 @@ func loadQuery(opts options) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("query file: %w", err)
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	data, err := readBounded(file, opts.limits.QueryBytes)
 	if err != nil {
 		return "", fmt.Errorf("query file: %w", err)

@@ -177,12 +177,12 @@ func runValidate(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = fmt.Errorf("mode auto requires a filename; specify --mode conf, --mode ini, or --mode cfx")
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "cfx: %v\nTry 'cfx validate --help' for usage.\n", err)
+		_, _ = fmt.Fprintf(stderr, "cfx: %v\nTry 'cfx validate --help' for usage.\n", err)
 		return 2
 	}
 	if opts.help {
 		if err := writeAll(stdout, []byte(validateUsage)); err != nil {
-			fmt.Fprintf(stderr, "cfx: output error: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "cfx: output error: %v\n", err)
 			return 1
 		}
 		return 0
@@ -225,18 +225,18 @@ func runValidate(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			marshalErr = writeAll(stdout, append(data, '\n'))
 		}
 		if marshalErr != nil {
-			fmt.Fprintf(stderr, "cfx: output error: %v\n", marshalErr)
+			_, _ = fmt.Fprintf(stderr, "cfx: output error: %v\n", marshalErr)
 			return 1
 		}
 	} else {
 		for _, d := range result.Diagnostics {
-			fmt.Fprintf(stderr, "%s:", result.Path)
+			_, _ = fmt.Fprintf(stderr, "%s:", result.Path)
 			if d.Position != nil {
-				fmt.Fprintf(stderr, "%d:%d:", d.Position.Line, d.Position.Column)
+				_, _ = fmt.Fprintf(stderr, "%d:%d:", d.Position.Line, d.Position.Column)
 			}
-			fmt.Fprintf(stderr, " %s: %s\n", d.Category, d.Message)
+			_, _ = fmt.Fprintf(stderr, " %s: %s\n", d.Category, d.Message)
 			for _, p := range d.Related {
-				fmt.Fprintf(stderr, "%s:%d:%d: previous declaration\n", result.Path, p.Line, p.Column)
+				_, _ = fmt.Fprintf(stderr, "%s:%d:%d: previous declaration\n", result.Path, p.Line, p.Column)
 			}
 		}
 	}

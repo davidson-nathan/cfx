@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
 
 from cfx import (
     CfxError,
@@ -50,11 +49,11 @@ def _mode(language: str) -> Mode:
     return {"conf": Mode.CONF, "ini": Mode.INI, "cfx": Mode.CFX}[language]
 
 
-def _discover(directory: Path, extension: str) -> Tuple[List[str], List[str]]:
+def _discover(directory: Path, extension: str) -> tuple[list[str], list[str]]:
     if not directory.is_dir():
         return [], [f"missing category directory: {directory}"]
-    stems: List[str] = []
-    problems: List[str] = []
+    stems: list[str] = []
+    problems: list[str] = []
     for entry in sorted(directory.iterdir()):
         if not entry.is_file():
             continue
@@ -79,11 +78,11 @@ def _discover(directory: Path, extension: str) -> Tuple[List[str], List[str]]:
     return stems, problems
 
 
-def _limits_for(base: Path) -> Optional[Limits]:
+def _limits_for(base: Path) -> Limits | None:
     path = Path(str(base) + ".limits")
     if not path.is_file():
         return None
-    fields: Dict[str, int] = {}
+    fields: dict[str, int] = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         if not line:
             continue
@@ -95,8 +94,8 @@ def _limits_for(base: Path) -> Optional[Limits]:
     return Limits(**fields)
 
 
-def _expected_error(path: Path) -> Dict[str, int]:
-    values: Dict[str, int] = {}
+def _expected_error(path: Path) -> dict[str, int]:
+    values: dict[str, int] = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         name, _, value = line.partition("=")
         if name in {"offset", "line", "column", "first_offset", "first_line", "first_column"}:
@@ -140,12 +139,12 @@ def _check_error(error: CfxError, path: Path) -> bool:
     return True
 
 
-def _expected_value(language: str, kind: str, pointer: str, literal: Optional[str]):
+def _expected_value(language: str, kind: str, pointer: str, literal: str | None):
     if kind in {"array", "table", "null", "boolean", "integer", "float", "assertion"}:
         return kind, pointer, literal
     if kind == "string":
         text = literal if literal is not None else '""'
-        source = f"item = {text}\n".encode("utf-8")
+        source = f"item = {text}\n".encode()
         parsed = parse_bytes(source, Mode.CFX)
         try:
             expected = parsed.lookup("item").string
@@ -192,13 +191,12 @@ def _check_values(target, language: str, path: Path) -> bool:
         elif kind == "string":
             if value.kind.name.lower() != "string" or value.string != literal:
                 return False
-        elif kind == "assertion":
-            if value.assertion != literal:
-                return False
+        elif kind == "assertion" and value.assertion != literal:
+            return False
     return True
 
 
-def _change_value(kind: str, literal: Optional[str]) -> Value:
+def _change_value(kind: str, literal: str | None) -> Value:
     if kind == "table":
         return Value.table({})
     if kind == "array":
@@ -294,9 +292,8 @@ def run_case(language: str, category: str, stem: str) -> bool:
         if Path(str(base) + ".expected.error").is_file():
             return False
         changes = Path(str(base) + ".changes")
-        if changes.is_file():
-            if not syntax or not _apply_changes(target, changes):
-                return False
+        if changes.is_file() and (not syntax or not _apply_changes(target, changes)):
+            return False
         values = Path(str(base) + ".expected.values")
         if values.is_file() and not _check_values(target, language, values):
             return False

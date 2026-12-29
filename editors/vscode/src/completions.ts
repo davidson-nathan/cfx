@@ -8,6 +8,7 @@ export interface Completion {
 
 
 import { analyze, scan, parsePath, displayPath, decodeStringContent } from './editing';
+import { valueKind } from './structure';
 
 const types = ['string', 'int', 'float', 'bool', 'number', 'null', 'array', 'table'];
 const commonKeys = ['name', 'enabled', 'host', 'port', 'path', 'timeout', 'retries', 'environment', 'log_level', 'features'];
@@ -173,6 +174,9 @@ export function completions(lines: string[], position: Position, history: Map<st
     const keyParts = parsePath(left.slice(0, assertion?.index ?? left.length).trim());
     if (!keyParts || (type && !types.includes(type))) return [];
     const key = displayPath(keyParts);
+    const inferred = new Set(literals.filter(e => e.section === section && e.key === key && e.value !== value.trim())
+      .map(e => valueKind(e.value)).filter(Boolean));
+    const preferred = !type && inferred.size === 1 ? [...inferred][0] : undefined;
     const literal = (label: string, detail: string) => add(label, 'Constant', detail, start, end - offset);
     if (!type || type === 'bool') { literal('true', 'Boolean'); literal('false', 'Boolean'); }
     if (!type || type === 'null') literal('null', 'Null');
@@ -197,6 +201,12 @@ export function completions(lines: string[], position: Position, history: Map<st
     ]) {
       if (!type || type === name || (type === 'number' && ['int', 'float'].includes(name))) {
         add(label, 'Snippet', 'CFX ' + name, start, end - offset, snippet);
+      }
+    }
+    if (preferred) {
+      for (const item of items) {
+        const kind = item.kind === 'Snippet' ? item.detail.replace('CFX ', '') : valueKind(item.label);
+        item.sortText = (kind === preferred ? '0' : '1') + (item.sortText || item.label);
       }
     }
   } else if ((keyPrefix || quotedKey) && (!context.inside || quotedKey)) {

@@ -329,7 +329,7 @@ func TestParseSyntaxFileResolvesModeAndFilename(t *testing.T) {
 			if _, err := ParseSyntaxFile(filepath.Join(dir, filename), Options{Mode: ModeAuto}); err == nil {
 				t.Fatal("expected invalid mode")
 			} else {
-				requireErrorCategory(t, err, ErrorCategoryInvalidMode)
+				_ = requireErrorCategory(t, err, ErrorCategoryInvalidMode)
 			}
 		})
 	}
@@ -565,7 +565,7 @@ func TestParseSyntaxBytesReaderNilAndChunkedIO(t *testing.T) {
 	if _, err := ParseSyntaxReader(nil, Options{Mode: ModeCfx}); err == nil {
 		t.Fatal("expected nil reader failure")
 	} else {
-		requireErrorCategory(t, err, ErrorCategoryIOFailure)
+		_ = requireErrorCategory(t, err, ErrorCategoryIOFailure)
 	}
 
 	// Chunked delivery still enforces the limit without retaining overflow.

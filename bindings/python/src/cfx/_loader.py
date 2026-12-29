@@ -5,9 +5,9 @@ from __future__ import annotations
 import ctypes
 import os
 import sys
+from collections.abc import Iterable
 from ctypes.util import find_library
 from pathlib import Path
-from typing import Iterable, List, Optional
 
 from . import _abi
 from .errors import CfxLibraryLoadError
@@ -26,7 +26,7 @@ def _package_native_candidates() -> Iterable[str]:
         yield str(native / name)
 
 
-def _existing(path: str) -> Optional[str]:
+def _existing(path: str) -> str | None:
     return path if Path(path).is_file() else None
 
 
@@ -39,7 +39,7 @@ def _instructions() -> str:
     )
 
 
-def _resolve_candidates(library_path: Optional[str]) -> List[str]:
+def _resolve_candidates(library_path: str | None) -> list[str]:
     if library_path is not None:
         resolved = _existing(library_path)
         if resolved is None:
@@ -48,7 +48,7 @@ def _resolve_candidates(library_path: Optional[str]) -> List[str]:
             )
         return [resolved]
 
-    candidates: List[str] = []
+    candidates: list[str] = []
     environment = os.environ.get("CFX_LIB_PATH")
     if environment:
         resolved = _existing(environment)
@@ -68,7 +68,7 @@ def _resolve_candidates(library_path: Optional[str]) -> List[str]:
     return candidates
 
 
-def load_library(library_path: Optional[str] = None) -> ctypes.CDLL:
+def load_library(library_path: str | None = None) -> ctypes.CDLL:
     """Load and validate ``libcfx``.
 
     Resolution order is explicit ``library_path``, ``CFX_LIB_PATH``, the
@@ -76,7 +76,7 @@ def load_library(library_path: Optional[str] = None) -> ctypes.CDLL:
     path. No candidate is downloaded.
     """
 
-    errors: List[str] = []
+    errors: list[str] = []
     for candidate in _resolve_candidates(library_path):
         try:
             library = ctypes.CDLL(candidate)
@@ -104,11 +104,11 @@ def load_library(library_path: Optional[str] = None) -> ctypes.CDLL:
     raise CfxLibraryLoadError(f"unable to load the CFX library ({detail}). {_instructions()}")
 
 
-_LIBRARY: Optional[ctypes.CDLL] = None
-_LIBRARY_KEY: Optional[str] = None
+_LIBRARY: ctypes.CDLL | None = None
+_LIBRARY_KEY: str | None = None
 
 
-def default_library(library_path: Optional[str] = None) -> ctypes.CDLL:
+def default_library(library_path: str | None = None) -> ctypes.CDLL:
     """Return a cached library for the default or explicit path."""
 
     global _LIBRARY, _LIBRARY_KEY

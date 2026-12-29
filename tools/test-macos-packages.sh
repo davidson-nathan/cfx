@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Verify the actual Node and VS Code packages on each macOS architecture.
 set -euo pipefail
-root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
 [[ $(uname -s) == Darwin ]] || { echo "macOS is required" >&2; exit 2; }
 target=$(node -p "process.platform + '-' + process.arch")

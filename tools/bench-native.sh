@@ -29,8 +29,8 @@
 
 set -euo pipefail
 
-SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-REPO_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
+SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+REPO_ROOT=$(CDPATH='' cd -- "$SCRIPT_DIR/.." && pwd)
 
 IMPLS=(go c cpp rust)
 OPS=(parse parse-syntax encode edit)
@@ -145,14 +145,14 @@ else
 fi
 
 mkdir -p "$BUILD_DIR" "$RUN_DIR"
-BUILD_DIR=$(CDPATH= cd -- "$BUILD_DIR" && pwd)
-RUN_DIR=$(CDPATH= cd -- "$RUN_DIR" && pwd)
+BUILD_DIR=$(CDPATH='' cd -- "$BUILD_DIR" && pwd)
+RUN_DIR=$(CDPATH='' cd -- "$RUN_DIR" && pwd)
 BIN_DIR=$BUILD_DIR/bin
 mkdir -p "$BIN_DIR" "$RUN_DIR/behavior"
 
 INPUTS=${CFX_BENCH_INPUTS:-$REPO_ROOT/build/bench/inputs}
 [[ -d $INPUTS ]] || die "benchmark inputs directory not found: $INPUTS (run tools/gen-bench-inputs.py first)"
-INPUTS=$(CDPATH= cd -- "$INPUTS" && pwd)
+INPUTS=$(CDPATH='' cd -- "$INPUTS" && pwd)
 [[ -f $INPUTS/manifest.tsv ]] || die "$INPUTS/manifest.tsv is missing"
 FUZZ_DIR=$REPO_ROOT/tests/fixtures/fuzz
 [[ -d $FUZZ_DIR ]] || die "fuzz seed directory not found: $FUZZ_DIR"
@@ -221,13 +221,16 @@ build_cpp() {
 newest_binary() {
 	local directory=$1
 	local pattern=$2
-	local candidate
+	local candidate newest=
 	while IFS= read -r candidate; do
-		if [[ -f $candidate && -x $candidate ]]; then
-			printf '%s\n' "$candidate"
-			return 0
+		if [[ -f $candidate && -x $candidate && ( -z $newest || $candidate -nt $newest ) ]]; then
+			newest=$candidate
 		fi
-	done < <(ls -t "$directory"/$pattern 2>/dev/null || true)
+	done < <(compgen -G "$directory/$pattern" || true)
+	if [[ -n $newest ]]; then
+		printf '%s\n' "$newest"
+		return 0
+	fi
 	return 1
 }
 
@@ -533,7 +536,7 @@ environment_text() {
 # first means a sparse run cannot leave stale files beside new ones, and
 # --check cannot read a mixed directory as a complete session.
 for impl in "${IMPLS[@]}"; do
-	rm -f "$RUN_DIR/$impl.txt" "$RUN_DIR"/behavior/$impl-*
+	rm -f "$RUN_DIR/$impl.txt" "$RUN_DIR"/behavior/"$impl"-*
 done
 rm -f "$RUN_DIR/peak-rss.txt" "$RUN_DIR/environment.txt"
 

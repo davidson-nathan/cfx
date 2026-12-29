@@ -27,7 +27,7 @@ func (d *Decoder) Decode(tbl Table, v any) error {
 		return decodeErrorf("decode: target must not be nil")
 	}
 	rv := reflect.ValueOf(v)
-	if rv.Kind() != reflect.Ptr || rv.IsNil() {
+	if rv.Kind() != reflect.Pointer || rv.IsNil() {
 		return decodeErrorf("decode: target must be a non-nil pointer, got %T", v)
 	}
 	return d.decodeTable(tbl, rv.Elem(), 0)
@@ -160,7 +160,7 @@ func (d *Decoder) decodeValue(val Value, dst reflect.Value, depth int) error {
 	}
 
 	// Handle pointer targets: allocate and decode into the element.
-	if dst.Kind() == reflect.Ptr {
+	if dst.Kind() == reflect.Pointer {
 		if dst.IsNil() {
 			dst.Set(reflect.New(dst.Type().Elem()))
 		}
@@ -279,7 +279,7 @@ func (d *Decoder) decodeBool(b bool, dst reflect.Value) error {
 // Non-nullable targets are rejected; null is never filled with a scalar zero.
 func (d *Decoder) decodeNull(dst reflect.Value) error {
 	switch dst.Kind() {
-	case reflect.Ptr, reflect.Interface, reflect.Map, reflect.Slice:
+	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice:
 		dst.Set(reflect.Zero(dst.Type()))
 	default:
 		return decodeErrorf("decode: cannot decode null into %s", dst.Kind())
@@ -333,7 +333,7 @@ func DecodeValue(val Value, v any) error {
 		return decodeErrorf("decode: target must not be nil")
 	}
 	rv := reflect.ValueOf(v)
-	if rv.Kind() != reflect.Ptr || rv.IsNil() {
+	if rv.Kind() != reflect.Pointer || rv.IsNil() {
 		return decodeErrorf("decode: target must be a non-nil pointer, got %T", v)
 	}
 	d := New(false)

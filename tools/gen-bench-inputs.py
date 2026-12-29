@@ -57,11 +57,11 @@ def cfx_basic_escape(text, unicode_every=0):
         elif char == "\t":
             out.append("\\t")
         elif code < 0x20 or code == 0x7F:
-            out.append("\\u%04x" % code)
+            out.append(f"\\u{code:04x}")
         elif code > 0x7F:
             seen += 1
             if unicode_every and seen % unicode_every == 0:
-                out.append("\\u%04X" % code if code <= 0xFFFF else "\\U%08X" % code)
+                out.append(f"\\u{code:04X}" if code <= 0xFFFF else f"\\U{code:08X}")
             else:
                 out.append(char)
         else:
@@ -83,7 +83,7 @@ def cfx_multiline_escape(text):
         elif char == "\t":
             out.append("\t")
         elif code < 0x20 or code == 0x7F:
-            out.append("\\u%04x" % code)
+            out.append(f"\\u{code:04x}")
         else:
             out.append(char)
     return "".join(out)
@@ -108,7 +108,7 @@ def build_small_cfx():
     lines = [
         EDIT_PREFIX,
         "# small CFX workload: every scalar kind",
-        'title = "%s"' % title,
+        f'title = "{title}"',
         "enabled = true",
         "disabled = false",
         "nothing = null",
@@ -116,7 +116,7 @@ def build_small_cfx():
         "negative = -17",
         "ratio = 3.5",
         "exponent = 1.5e3",
-        'multiline = """%s"""' % multiline,
+        f'multiline = """{multiline}"""',
         "# section alpha",
         "[alpha]",
         'name = "alpha"',
@@ -134,14 +134,14 @@ def build_small_cfx():
 def build_wide_cfx():
     lines = [EDIT_PREFIX, "[wide]"]
     for index in range(10_000):
-        lines.append("k%05d = %d" % (index, index))
+        lines.append(f'k{index:05d} = {index:d}')
     return "\n".join(lines) + "\n"
 
 
 def build_nested_cfx():
     lines = [EDIT_PREFIX]
     for index in range(2_000):
-        lines.append("n%04d.a.b.c = { w = 1, x = 2, y = 3, z = 4 }" % index)
+        lines.append(f'n{index:04d}.a.b.c = {{ w = 1, x = 2, y = 3, z = 4 }}')
     return "\n".join(lines) + "\n"
 
 
@@ -149,9 +149,9 @@ def build_array_cfx():
     lines = [EDIT_PREFIX]
     for array_index in range(20):
         elements = ", ".join(str((array_index * 500 + i) % 100_000) for i in range(500))
-        lines.append("a%02d = [%s]" % (array_index, elements))
+        lines.append(f'a{array_index:02d} = [{elements!s}]')
     big = ", ".join(str(i) for i in range(5_000))
-    lines.append("big = [%s]" % big)
+    lines.append(f"big = [{big}]")
     return "\n".join(lines) + "\n"
 
 
@@ -159,10 +159,10 @@ def build_aot_cfx():
     lines = [EDIT_PREFIX]
     for entry in range(1_000):
         lines.append("[[servers]]" if entry == 0 else "---")
-        lines.append('name = "server-%04d"' % entry)
-        lines.append("port = %d" % (8000 + entry))
-        lines.append('region = "region-%d"' % (entry % 7))
-        lines.append("weight = %d" % (entry % 11))
+        lines.append(f'name = "server-{entry:04d}"')
+        lines.append(f'port = {8000 + entry:d}')
+        lines.append(f'region = "region-{entry % 7:d}"')
+        lines.append(f'weight = {entry % 11:d}')
     return "\n".join(lines) + "\n"
 
 
@@ -171,19 +171,19 @@ def build_strings_cfx():
     for index in range(256):
         text = repeat_to_bytes(
             lambda n, index=index: (
-                "caf\u00e9 \u03bb\u65e5\u672c \U0001F600 abc %03d-%03d " % (index, n)
+                f'café λ日本 😀 abc {index:03d}-{n:03d} '
             ),
             1024,
         )
-        lines.append('s%03d = "%s"' % (index, cfx_basic_escape(text, unicode_every=13)))
+        lines.append(f's{index:03d} = "{cfx_basic_escape(text, unicode_every=13)!s}"')
     for index in range(4):
         text = repeat_to_bytes(
             lambda n, index=index: (
-                'line %04d caf\u00e9 \u65e5\u672c \U0001F600 "q" \\ end\n' % n
+                f'line {n:04d} café 日本 😀 "q" \\ end\n'
             ),
             16 * 1024,
         )
-        lines.append('m%d = """%s"""' % (index, cfx_multiline_escape(text)))
+        lines.append(f'm{index:d} = """{cfx_multiline_escape(text)!s}"""')
     return "\n".join(lines) + "\n"
 
 
@@ -209,11 +209,11 @@ def build_large_cfx():
     lines = [EDIT_PREFIX, "# large CFX benchmark workload"]
     values = 1  # edit_scalar
     for section in range(300):
-        lines.append("[s%03d]" % section)
+        lines.append(f'[s{section:03d}]')
         values += 1  # the section table
         for key in range(200):
             lines.append(
-                'k%03d = "value-%03d-%03d-%s"' % (key, section, key, "x" * 20)
+                f'''k{key:03d} = "value-{section:03d}-{key:03d}-{'x' * 20!s}"'''
             )
             values += 1  # the scalar
     for entry in range(300):
@@ -222,13 +222,13 @@ def build_large_cfx():
             values += 1  # the array created by the first header
         values += 1  # the appended open table entry
         for field in range(4):
-            lines.append("field%d = %d" % (field, entry * 4 + field))
+            lines.append(f'field{field:d} = {entry * 4 + field:d}')
             values += 1  # the scalar
     for array_index in range(100):
         elements = ", ".join(
             str((array_index * 200 + i) % 1000) for i in range(200)
         )
-        lines.append("arr%03d = [%s]" % (array_index, elements))
+        lines.append(f'arr{array_index:03d} = [{elements!s}]')
         values += 1 + 200  # the array and its elements
     lines.append("# end of large workload")
     return ("\n".join(lines) + "\n").encode("utf-8"), values
@@ -237,24 +237,24 @@ def build_large_cfx():
 def build_line_conf():
     lines = ["# CONF benchmark workload"]
     for section in range(64):
-        lines.append("[section-%02d]" % section)
-        lines.append("# section %02d" % section)
+        lines.append(f'[section-{section:02d}]')
+        lines.append(f'# section {section:02d}')
         for key in range(32):
-            lines.append("key%02d = value-%02d-%02d" % (key, section, key))
+            lines.append(f'key{key:02d} = value-{section:02d}-{key:02d}')
     return "\n".join(lines) + "\n"
 
 
 def build_line_ini():
     lines = ["; INI benchmark workload"]
     for section in range(64):
-        lines.append("[section-%02d]" % section)
-        lines.append("; section %02d" % section)
+        lines.append(f'[section-{section:02d}]')
+        lines.append(f'; section {section:02d}')
         for key in range(32):
-            value = "value-%02d-%02d" % (section, key)
+            value = f'value-{section:02d}-{key:02d}'
             if key % 8 == 7:
-                lines.append('key%02d = "%s \\t"' % (key, value))
+                lines.append(f'key{key:02d} = "{value!s} \\t"')
             else:
-                lines.append("key%02d = %s" % (key, value))
+                lines.append(f'key{key:02d} = {value!s}')
     return "\n".join(lines) + "\n"
 
 
@@ -321,9 +321,9 @@ def generate():
     add_error("err-duplicate-key", "err-duplicate-key.cfx", "-", "duplicate-key",
               make_duplicate_key(large))
     add_error("err-total-values", "large-cfx.cfx",
-              "max-total-values=%d" % (value_count * 9 // 10), "resource-limit")
+              f'max-total-values={value_count * 9 // 10:d}', "resource-limit")
     add_error("err-input-bytes", "large-cfx.cfx",
-              "max-input-bytes=%d" % (len(large) - 1), "resource-limit")
+              f'max-input-bytes={len(large) - 1:d}', "resource-limit")
 
     manifest_lines = ["\t".join(MANIFEST_HEADER)]
     manifest_lines.extend("\t".join(row) for row in rows)
@@ -341,11 +341,11 @@ def main(argv=None):
     args = parser.parse_args(argv)
     directory = args.directory
     if directory.exists() and not directory.is_dir():
-        parser.error("%s exists and is not a directory" % directory)
+        parser.error(f"{directory} exists and is not a directory")
     try:
         directory.mkdir(parents=True, exist_ok=True)
     except OSError as error:
-        print("error: cannot create %s: %s" % (directory, error), file=sys.stderr)
+        print(f"error: cannot create {directory}: {error}", file=sys.stderr)
         return 1
     files, manifest = generate()
     try:
@@ -353,9 +353,9 @@ def main(argv=None):
             (directory / name).write_bytes(files[name])
         (directory / MANIFEST_NAME).write_bytes(manifest)
     except OSError as error:
-        print("error: cannot write to %s: %s" % (directory, error), file=sys.stderr)
+        print(f"error: cannot write to {directory}: {error}", file=sys.stderr)
         return 1
-    print("wrote %d workloads and %s to %s" % (len(files), MANIFEST_NAME, directory))
+    print(f'wrote {len(files):d} workloads and {MANIFEST_NAME!s} to {directory!s}')
     return 0
 
 

@@ -1865,7 +1865,7 @@ struct line_parser {
     const std::size_t value_base = pos;
     std::size_t value_start = value_base;
     while (value_start < line.content_end && is_hspace(source[value_start])) ++value_start;
-    std::size_t value_end = line.content_end;
+    std::size_t value_end;
     std::size_t comment = line.content_end;
     if (state.language == mode::conf) {
       for (std::size_t i = value_base; i < line.content_end; ++i) {

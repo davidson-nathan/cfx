@@ -1,7 +1,7 @@
 {
   "name": "cfx",
   "displayName": "CFX",
-  "description": "Syntax highlighting, contextual completions, formatting, and validation for CFX (Config Format eXtended) files.",
+  "description": "Edit, validate, format, compare, and manage Config Format eXtended (CFX) files in Visual Studio Code.",
   "version": "0.2.0",
   "publisher": "nathansan",
   "license": "Apache-2.0",
@@ -11,13 +11,16 @@
     "directory": "editors/vscode"
   },
   "homepage": "https://github.com/davidson-nathan/cfx/tree/main/editors/vscode",
-  "bugs": { "url": "https://github.com/davidson-nathan/cfx/issues" },
+  "bugs": {
+    "url": "https://github.com/davidson-nathan/cfx/issues"
+  },
   "engines": {
     "vscode": "^1.85.0"
   },
   "main": "./out/extension.js",
   "activationEvents": [
-    "onLanguage:cfx"
+    "onLanguage:cfx",
+    "onWorkspaceSymbol"
   ],
   "categories": [
     "Programming Languages"
@@ -25,7 +28,11 @@
   "keywords": [
     "cfx",
     "configuration",
-    "syntax"
+    "config",
+    "syntax highlighting",
+    "formatter",
+    "validation",
+    "configuration tools"
   ],
   "contributes": {
     "configurationDefaults": {
@@ -43,6 +50,46 @@
         "command": "cfx.format",
         "title": "CFX: Format Document",
         "icon": "$(indent)"
+      },
+      {
+        "command": "cfx.checkCli",
+        "title": "CFX: Check CLI"
+      },
+      {
+        "command": "cfx.showOutput",
+        "title": "CFX: Show Output"
+      },
+      {
+        "command": "cfx.formatCheck",
+        "title": "CFX: Check Formatting"
+      },
+      {
+        "command": "cfx.compare",
+        "title": "CFX: Compare Configurations"
+      },
+      {
+        "command": "cfx.merge",
+        "title": "CFX: Merge Configurations"
+      },
+      {
+        "command": "cfx.query",
+        "title": "CFX: Run Query"
+      },
+      {
+        "command": "cfx.set",
+        "title": "CFX: Set Value"
+      },
+      {
+        "command": "cfx.delete",
+        "title": "CFX: Delete Key"
+      },
+      {
+        "command": "cfx.convert",
+        "title": "CFX: Convert Configuration"
+      },
+      {
+        "command": "cfx.validateWorkspace",
+        "title": "CFX: Validate Workspace"
       }
     ],
     "languages": [
@@ -71,6 +118,16 @@
           "scope": "machine",
           "default": "",
           "description": "Path to cfx. Leave blank to use the bundled executable when available or search PATH."
+        },
+        "cfx.validation": {
+          "type": "string",
+          "enum": [
+            "live",
+            "save",
+            "off"
+          ],
+          "default": "live",
+          "description": "When to validate CFX documents automatically. Manual validation remains available."
         }
       }
     },
@@ -103,7 +160,7 @@
     "compile": "tsc -p tsconfig.json",
     "watch": "tsc -w -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "pnpm run compile && node --test test/editing.test.js test/validation.test.js test/format.test.js",
+    "test": "pnpm run compile && node --test test/*.test.js",
     "test:host": "pnpm run compile && node test/run-host.js",
     "package": "pnpm run compile && node package.mjs"
   },

@@ -167,6 +167,14 @@ static void *mem_alloc(cfx_instance_t *instance, uint64_t size) {
     if (size > (uint64_t)SIZE_MAX) return NULL;
     return malloc((size_t)size);
 }
+/* File buffer growth is bounded by the caller's input limit. The analyzer
+ * cannot infer that runtime bound from the file read that produced the size. */
+static void *alloc_file_buffer(cfx_instance_t *instance, uint64_t size, uint64_t limit) {
+    if (!instance || !size || size > limit) return NULL;
+    if (instance->allocate) return instance->allocate(instance->allocator_user_data, size);
+    if (size > (uint64_t)SIZE_MAX) return NULL;
+    return malloc((size_t)size); // NOLINT(clang-analyzer-optin.taint.TaintedAlloc)
+}
 static void mem_free(cfx_instance_t *instance, void *pointer) {
     if (!instance || !pointer) return;
     if (instance->deallocate) instance->deallocate(instance->allocator_user_data, pointer);
@@ -797,6 +805,8 @@ static void record_scope_insertion(cfx_node *section, uint64_t end, uint64_t ind
 }
 
 static cfx_status_t parse_cfx_document(parser *p) {
+    if (!p || !p->instance) return CFX_STATUS_INVALID_ARGUMENT;
+    cfx_instance_t *const instance = p->instance;
     uint8_t **section = NULL, **array_base = NULL;
     uint64_t *section_sizes = NULL, *array_base_lengths = NULL;
     uint64_t section_count = 0, array_base_count = 0;
@@ -833,14 +843,14 @@ static cfx_status_t parse_cfx_document(parser *p) {
             uint8_t **next_section = NULL;
             uint64_t *next_sizes = NULL;
             uint64_t next_count = 0;
-            if (path_extend_copy(p->instance, &next_section, &next_sizes, &next_count,
+            if (path_extend_copy(instance, &next_section, &next_sizes, &next_count,
                                  array_base, array_base_lengths, array_base_count) != CFX_STATUS_OK ||
-                path_add_index(p->instance, &next_section, &next_sizes, &next_count, index) != CFX_STATUS_OK) {
-                free_path_parts(p->instance, next_section, next_sizes, next_count);
+                path_add_index(instance, &next_section, &next_sizes, &next_count, index) != CFX_STATUS_OK) {
+                free_path_parts(instance, next_section, next_sizes, next_count);
                 st = CFX_STATUS_OUT_OF_MEMORY;
                 goto fail;
             }
-            free_path_parts(p->instance, section, section_sizes, section_count);
+            free_path_parts(instance, section, section_sizes, section_count);
             section = next_section;
             section_sizes = next_sizes;
             section_count = next_count;
@@ -854,18 +864,18 @@ static cfx_status_t parse_cfx_document(parser *p) {
             st = parse_path(p, &parts, &sizes, &count);
             if (st != CFX_STATUS_OK) goto fail;
             if (!count) {
-                free_path_parts(p->instance, parts, sizes, count);
+                free_path_parts(instance, parts, sizes, count);
                 st = parse_fail(p, CFX_STATUS_PARSE_ERROR, CFX_ERROR_INVALID_KEY,
                                 array_section ? "empty array section" : "empty section", start);
                 goto fail;
             }
             st = skip_inline(p);
             if (st != CFX_STATUS_OK) {
-                free_path_parts(p->instance, parts, sizes, count);
+                free_path_parts(instance, parts, sizes, count);
                 goto fail;
             }
             if (p->p >= p->n || p->s[p->p++] != ']') {
-                free_path_parts(p->instance, parts, sizes, count);
+                free_path_parts(instance, parts, sizes, count);
                 st = parse_fail(p, CFX_STATUS_PARSE_ERROR, CFX_ERROR_UNEXPECTED_TOKEN,
                                 array_section ? "expected ']]' to close array section" : "expected section close", p->p);
                 goto fail;
@@ -873,11 +883,11 @@ static cfx_status_t parse_cfx_document(parser *p) {
             if (array_section) {
                 st = skip_inline(p);
                 if (st != CFX_STATUS_OK) {
-                    free_path_parts(p->instance, parts, sizes, count);
+                    free_path_parts(instance, parts, sizes, count);
                     goto fail;
                 }
                 if (p->p >= p->n || p->s[p->p++] != ']') {
-                    free_path_parts(p->instance, parts, sizes, count);
+                    free_path_parts(instance, parts, sizes, count);
                     st = parse_fail(p, CFX_STATUS_PARSE_ERROR, CFX_ERROR_UNEXPECTED_TOKEN,
                                     "expected ']]' to close array section", p->p);
                     goto fail;
@@ -890,7 +900,7 @@ static cfx_status_t parse_cfx_document(parser *p) {
                     st = resolve_open_path(p, parts, sizes, count - 1, key_offset,
                                            &parent_path, &parent_sizes, &parent_count);
                     if (st != CFX_STATUS_OK) {
-                        free_path_parts(p->instance, parts, sizes, count);
+                        free_path_parts(instance, parts, sizes, count);
                         goto fail;
                     }
                 }
@@ -898,93 +908,93 @@ static cfx_status_t parse_cfx_document(parser *p) {
                                                      parent_path, parent_sizes, parent_count,
                                                      key_offset, &st);
                 if (!parent) {
-                    free_path_parts(p->instance, parent_path, parent_sizes, parent_count);
-                    free_path_parts(p->instance, parts, sizes, count);
+                    free_path_parts(instance, parent_path, parent_sizes, parent_count);
+                    free_path_parts(instance, parts, sizes, count);
                     goto fail;
                 }
                 cfx_node *array = table_lookup_node(parent, parts[count - 1], sizes[count - 1]);
                 cfx_entry *prior = table_find_entry(parent, parts[count - 1], sizes[count - 1]);
                 if (!array) {
-                    array = new_node(p->instance, CFX_VALUE_KIND_ARRAY);
+                    array = new_node(instance, CFX_VALUE_KIND_ARRAY);
                     if (!array) {
-                        free_path_parts(p->instance, parent_path, parent_sizes, parent_count);
-                        free_path_parts(p->instance, parts, sizes, count);
+                        free_path_parts(instance, parent_path, parent_sizes, parent_count);
+                        free_path_parts(instance, parts, sizes, count);
                         st = CFX_STATUS_OUT_OF_MEMORY;
                         goto fail;
                     }
                     array->source_offset = start;
                     array->open_array = 1;
                     if (!limit_add(p, &p->total, 1, p->limits.total_values, start, &st)) {
-                        destroy_node(p->instance, array);
-                        free_path_parts(p->instance, parent_path, parent_sizes, parent_count);
-                        free_path_parts(p->instance, parts, sizes, count);
+                        destroy_node(instance, array);
+                        free_path_parts(instance, parent_path, parent_sizes, parent_count);
+                        free_path_parts(instance, parts, sizes, count);
                         goto fail;
                     }
-                    if (!table_set_node(p->instance, parent, parts[count - 1], sizes[count - 1], array, start)) {
-                        destroy_node(p->instance, array);
-                        free_path_parts(p->instance, parent_path, parent_sizes, parent_count);
-                        free_path_parts(p->instance, parts, sizes, count);
+                    if (!table_set_node(instance, parent, parts[count - 1], sizes[count - 1], array, start)) {
+                        destroy_node(instance, array);
+                        free_path_parts(instance, parent_path, parent_sizes, parent_count);
+                        free_path_parts(instance, parts, sizes, count);
                         st = CFX_STATUS_OUT_OF_MEMORY;
                         goto fail;
                     }
                     if (!limit_add(p, &p->entries, 1, p->limits.table_entries, start, &st)) {
-                        free_path_parts(p->instance, parent_path, parent_sizes, parent_count);
-                        free_path_parts(p->instance, parts, sizes, count);
+                        free_path_parts(instance, parent_path, parent_sizes, parent_count);
+                        free_path_parts(instance, parts, sizes, count);
                         goto fail;
                     }
                 } else if (array->kind != CFX_VALUE_KIND_ARRAY || !array->open_array) {
                     st = parse_fail_first(p, CFX_STATUS_PARSE_ERROR, CFX_ERROR_DUPLICATE_SECTION,
                                           "array section conflicts with an existing value", key_offset,
                                           prior ? prior->source_offset : start);
-                    free_path_parts(p->instance, parent_path, parent_sizes, parent_count);
-                    free_path_parts(p->instance, parts, sizes, count);
+                    free_path_parts(instance, parent_path, parent_sizes, parent_count);
+                    free_path_parts(instance, parts, sizes, count);
                     goto fail;
                 }
 
                 uint8_t **base = NULL;
                 uint64_t *base_sizes = NULL;
                 uint64_t base_count = 0;
-                if (path_extend_copy(p->instance, &base, &base_sizes, &base_count,
+                if (path_extend_copy(instance, &base, &base_sizes, &base_count,
                                      parent_path, parent_sizes, parent_count) != CFX_STATUS_OK ||
-                    path_add_copy(p->instance, &base, &base_sizes, &base_count,
+                    path_add_copy(instance, &base, &base_sizes, &base_count,
                                   parts[count - 1], sizes[count - 1]) != CFX_STATUS_OK) {
-                    free_path_parts(p->instance, base, base_sizes, base_count);
-                    free_path_parts(p->instance, parent_path, parent_sizes, parent_count);
-                    free_path_parts(p->instance, parts, sizes, count);
+                    free_path_parts(instance, base, base_sizes, base_count);
+                    free_path_parts(instance, parent_path, parent_sizes, parent_count);
+                    free_path_parts(instance, parts, sizes, count);
                     st = CFX_STATUS_OUT_OF_MEMORY;
                     goto fail;
                 }
                 uint64_t index = 0;
                 st = append_open_array_entry(p, base, base_sizes, base_count, start, &index);
                 if (st != CFX_STATUS_OK) {
-                    free_path_parts(p->instance, base, base_sizes, base_count);
-                    free_path_parts(p->instance, parent_path, parent_sizes, parent_count);
-                    free_path_parts(p->instance, parts, sizes, count);
+                    free_path_parts(instance, base, base_sizes, base_count);
+                    free_path_parts(instance, parent_path, parent_sizes, parent_count);
+                    free_path_parts(instance, parts, sizes, count);
                     goto fail;
                 }
                 uint8_t **next_section = NULL;
                 uint64_t *next_sizes = NULL;
                 uint64_t next_count = 0;
-                if (path_extend_copy(p->instance, &next_section, &next_sizes, &next_count,
+                if (path_extend_copy(instance, &next_section, &next_sizes, &next_count,
                                      base, base_sizes, base_count) != CFX_STATUS_OK ||
-                    path_add_index(p->instance, &next_section, &next_sizes, &next_count, index) != CFX_STATUS_OK) {
-                    free_path_parts(p->instance, next_section, next_sizes, next_count);
-                    free_path_parts(p->instance, base, base_sizes, base_count);
-                    free_path_parts(p->instance, parent_path, parent_sizes, parent_count);
-                    free_path_parts(p->instance, parts, sizes, count);
+                    path_add_index(instance, &next_section, &next_sizes, &next_count, index) != CFX_STATUS_OK) {
+                    free_path_parts(instance, next_section, next_sizes, next_count);
+                    free_path_parts(instance, base, base_sizes, base_count);
+                    free_path_parts(instance, parent_path, parent_sizes, parent_count);
+                    free_path_parts(instance, parts, sizes, count);
                     st = CFX_STATUS_OUT_OF_MEMORY;
                     goto fail;
                 }
-            free_path_parts(p->instance, section, section_sizes, section_count);
+            free_path_parts(instance, section, section_sizes, section_count);
                 section = next_section;
                 section_sizes = next_sizes;
                 section_count = next_count;
-                free_path_parts(p->instance, array_base, array_base_lengths, array_base_count);
+                free_path_parts(instance, array_base, array_base_lengths, array_base_count);
                 array_base = base;
                 array_base_lengths = base_sizes;
                 array_base_count = base_count;
-                free_path_parts(p->instance, parent_path, parent_sizes, parent_count);
-                free_path_parts(p->instance, parts, sizes, count);
+                free_path_parts(instance, parent_path, parent_sizes, parent_count);
+                free_path_parts(instance, parts, sizes, count);
                 st = skip_inline(p);
                 if (st != CFX_STATUS_OK) goto fail;
             } else {
@@ -997,23 +1007,23 @@ static cfx_status_t parse_cfx_document(parser *p) {
                     (void)ensure_open_table(p, p->document->root, selected, selected_sizes,
                                             selected_count, key_offset, &st);
                 if (st != CFX_STATUS_OK) {
-                    free_path_parts(p->instance, selected, selected_sizes, selected_count);
-                    free_path_parts(p->instance, parts, sizes, count);
+                    free_path_parts(instance, selected, selected_sizes, selected_count);
+                    free_path_parts(instance, parts, sizes, count);
                     goto fail;
                 }
                 int through = path_has_array_scope(selected, selected_sizes, selected_count,
                                                    array_base, array_base_lengths, array_base_count);
-                free_path_parts(p->instance, section, section_sizes, section_count);
+                free_path_parts(instance, section, section_sizes, section_count);
                 section = selected;
                 section_sizes = selected_sizes;
                 section_count = selected_count;
                 if (!through) {
-                    free_path_parts(p->instance, array_base, array_base_lengths, array_base_count);
+                    free_path_parts(instance, array_base, array_base_lengths, array_base_count);
                     array_base = NULL;
                     array_base_lengths = NULL;
                     array_base_count = 0;
                 }
-                free_path_parts(p->instance, parts, sizes, count);
+                free_path_parts(instance, parts, sizes, count);
                 st = skip_inline(p);
                 if (st != CFX_STATUS_OK) goto fail;
             }
@@ -1024,7 +1034,7 @@ static cfx_status_t parse_cfx_document(parser *p) {
             st = parse_path(p, &parts, &sizes, &count);
             if (st != CFX_STATUS_OK) goto fail;
             if (!count) {
-                free_path_parts(p->instance, parts, sizes, count);
+                free_path_parts(instance, parts, sizes, count);
                 st = parse_fail(p, CFX_STATUS_PARSE_ERROR, CFX_ERROR_INVALID_KEY,
                                 "empty assignment", start);
                 goto fail;
@@ -1032,19 +1042,19 @@ static cfx_status_t parse_cfx_document(parser *p) {
             uint8_t **full = NULL;
             uint64_t *full_sizes = NULL;
             uint64_t full_count = 0;
-            if (path_extend_copy(p->instance, &full, &full_sizes, &full_count,
+            if (path_extend_copy(instance, &full, &full_sizes, &full_count,
                                  section, section_sizes, section_count) != CFX_STATUS_OK ||
-                path_extend_copy(p->instance, &full, &full_sizes, &full_count,
+                path_extend_copy(instance, &full, &full_sizes, &full_count,
                                  parts, sizes, count) != CFX_STATUS_OK) {
-                free_path_parts(p->instance, parts, sizes, count);
-                free_path_parts(p->instance, full, full_sizes, full_count);
+                free_path_parts(instance, parts, sizes, count);
+                free_path_parts(instance, full, full_sizes, full_count);
                 st = CFX_STATUS_OUT_OF_MEMORY;
                 goto fail;
             }
-            free_path_parts(p->instance, parts, sizes, count);
+            free_path_parts(instance, parts, sizes, count);
             st = skip_inline(p);
             if (st != CFX_STATUS_OK) {
-                free_path_parts(p->instance, full, full_sizes, full_count);
+                free_path_parts(instance, full, full_sizes, full_count);
                 goto fail;
             }
             uint8_t *assertion = NULL;
@@ -1053,7 +1063,7 @@ static cfx_status_t parse_cfx_document(parser *p) {
                 p->p++;
                 st = skip_inline(p);
                 if (st != CFX_STATUS_OK) {
-                    free_path_parts(p->instance, full, full_sizes, full_count);
+                    free_path_parts(instance, full, full_sizes, full_count);
                     goto fail;
                 }
                 uint64_t assertion_start = p->p;
@@ -1061,9 +1071,9 @@ static cfx_status_t parse_cfx_document(parser *p) {
                 while (p->p < p->n && ((p->s[p->p] >= 'a' && p->s[p->p] <= 'z') ||
                                        (p->s[p->p] >= 'A' && p->s[p->p] <= 'Z'))) p->p++;
                 if (p->p == assertion_start ||
-                    !copy_bytes(p->instance, p->s + assertion_start,
+                    !copy_bytes(instance, p->s + assertion_start,
                                 p->p - assertion_start, &assertion)) {
-                    free_path_parts(p->instance, full, full_sizes, full_count);
+                    free_path_parts(instance, full, full_sizes, full_count);
                     st = p->p == assertion_start
                         ? parse_fail(p, CFX_STATUS_PARSE_ERROR, CFX_ERROR_UNKNOWN_ASSERTION,
                                      "missing assertion", assertion_start)
@@ -1073,69 +1083,69 @@ static cfx_status_t parse_cfx_document(parser *p) {
                 assertion_size = p->p - assertion_start;
                 st = skip_inline(p);
                 if (st != CFX_STATUS_OK) {
-                    mem_free(p->instance, assertion);
-                    free_path_parts(p->instance, full, full_sizes, full_count);
+                    mem_free(instance, assertion);
+                    free_path_parts(instance, full, full_sizes, full_count);
                     goto fail;
                 }
             }
             if (p->p >= p->n || p->s[p->p++] != '=') {
-                mem_free(p->instance, assertion);
-                free_path_parts(p->instance, full, full_sizes, full_count);
+                mem_free(instance, assertion);
+                free_path_parts(instance, full, full_sizes, full_count);
                 st = parse_fail(p, CFX_STATUS_PARSE_ERROR, CFX_ERROR_UNEXPECTED_TOKEN,
                                 "expected '='", p->p);
                 goto fail;
             }
             st = skip_inline(p);
             if (st != CFX_STATUS_OK) {
-                mem_free(p->instance, assertion);
-                free_path_parts(p->instance, full, full_sizes, full_count);
+                mem_free(instance, assertion);
+                free_path_parts(instance, full, full_sizes, full_count);
                 goto fail;
             }
             cfx_node *value = NULL;
             uint64_t parent_count = full_count - 1;
             st = parse_value(p, &value, parent_count);
             if (st != CFX_STATUS_OK) {
-                mem_free(p->instance, assertion);
-                free_path_parts(p->instance, full, full_sizes, full_count);
+                mem_free(instance, assertion);
+                free_path_parts(instance, full, full_sizes, full_count);
                 goto fail;
             }
             if (assertion) {
                 st = append_assertion(p, value, assertion, assertion_size, assertion_offset);
                 if (st != CFX_STATUS_OK) {
-                    destroy_node(p->instance, value);
-                    free_path_parts(p->instance, full, full_sizes, full_count);
+                    destroy_node(instance, value);
+                    free_path_parts(instance, full, full_sizes, full_count);
                     goto fail;
                 }
             }
             cfx_node *parent = ensure_open_table(p, p->document->root, full, full_sizes,
                                                  parent_count, start, &st);
             if (!parent) {
-                destroy_node(p->instance, value);
-                free_path_parts(p->instance, full, full_sizes, full_count);
+                destroy_node(instance, value);
+                free_path_parts(instance, full, full_sizes, full_count);
                 goto fail;
             }
             cfx_entry *prior = table_find_entry(parent, full[full_count - 1],
                                                 full_sizes[full_count - 1]);
             if (prior) {
                 uint64_t first = prior->source_offset;
-                destroy_node(p->instance, value);
-                free_path_parts(p->instance, full, full_sizes, full_count);
+                destroy_node(instance, value);
+                free_path_parts(instance, full, full_sizes, full_count);
                 st = parse_fail_first(p, CFX_STATUS_PARSE_ERROR, CFX_ERROR_DUPLICATE_KEY,
                                       "duplicate key", start, first);
                 goto fail;
             }
-            if (!table_set_node(p->instance, parent, full[full_count - 1],
+            if (!table_set_node(instance, parent, full[full_count - 1],
                                 full_sizes[full_count - 1], value, start)) {
-                destroy_node(p->instance, value);
-                free_path_parts(p->instance, full, full_sizes, full_count);
+                destroy_node(instance, value);
+                free_path_parts(instance, full, full_sizes, full_count);
                 st = CFX_STATUS_OUT_OF_MEMORY;
                 goto fail;
             }
             if (!limit_add(p, &p->entries, 1, p->limits.table_entries, start, &st)) {
-                free_path_parts(p->instance, full, full_sizes, full_count);
+                free_path_parts(instance, full, full_sizes, full_count);
                 goto fail;
             }
-            free_path_parts(p->instance, full, full_sizes, full_count);
+            free_path_parts(instance, full, full_sizes, full_count);
             st = skip_inline(p);
             if (st != CFX_STATUS_OK) goto fail;
         }
@@ -1177,12 +1187,12 @@ static cfx_status_t parse_cfx_document(parser *p) {
         }
     }
     if (lossless && scope == root) root->insert_offset = p->n;
-    free_path_parts(p->instance, section, section_sizes, section_count);
-    free_path_parts(p->instance, array_base, array_base_lengths, array_base_count);
+    free_path_parts(instance, section, section_sizes, section_count);
+    free_path_parts(instance, array_base, array_base_lengths, array_base_count);
     return CFX_STATUS_OK;
 fail:
-    free_path_parts(p->instance, section, section_sizes, section_count);
-    free_path_parts(p->instance, array_base, array_base_lengths, array_base_count);
+    free_path_parts(instance, section, section_sizes, section_count);
+    free_path_parts(instance, array_base, array_base_lengths, array_base_count);
     return st;
 }
 
@@ -1546,12 +1556,20 @@ static cfx_status_t parse_file_impl(cfx_instance_t *instance, cfx_mode_t mode,
             break;
         }
         if (count == 0) break;
+        if ((uint64_t)count > remaining) {
+            status = CFX_STATUS_IO_FAILURE;
+            break;
+        }
 
         uint64_t needed = size + (uint64_t)count;
         if (needed > capacity) {
             uint64_t next = capacity > max_read / 2 ? max_read : capacity * 2;
             if (next < needed) next = needed;
-            uint8_t *grown = mem_alloc(instance, next);
+            if (next > max_read || next > (uint64_t)SIZE_MAX) {
+                status = CFX_STATUS_RESOURCE_LIMIT;
+                break;
+            }
+            uint8_t *grown = alloc_file_buffer(instance, next, max_read);
             if (!grown) {
                 status = CFX_STATUS_OUT_OF_MEMORY;
                 break;
@@ -1682,7 +1700,9 @@ cfx_status_t cfx_path_create(cfx_instance_t *instance, const uint8_t *const *com
     return CFX_STATUS_OK;
 
 failed:
-    for (uint64_t i = 0; i < path->count; i++) mem_free(instance, path->parts[i].data);
+    if (path->parts) {
+        for (uint64_t i = 0; i < path->count; i++) mem_free(instance, path->parts[i].data);
+    }
     mem_free(instance, path->parts);
     mem_free(instance, path);
     return status;
@@ -1795,6 +1815,7 @@ static int out_float(outbuf *o, uint64_t bits) {
     for (const char *p = text; *p; ++p) {
         if (*p != '.') digits[digit_count++] = *p;
     }
+    if (!digit_count) return 0;
     while (digit_count > 1 && digits[digit_count - 1] == '0') --digit_count;
 
     const int decimal_position = integer_digits + exponent;
@@ -2002,7 +2023,7 @@ cfx_status_t cfx_error_first_declaration_position(const cfx_error_t*e,uint8_t*pr
 typedef struct {uint64_t start,end,value_start,value_end,key_end,equals,assertion_start,assertion_end;int found;} line_match;
 static int path_matches(const cfx_path_t*p,uint8_t**parts,uint64_t*sizes,uint64_t count){if(!p||p->count!=count)return 0;for(uint64_t i=0;i<count;i++)if(p->parts[i].size!=sizes[i]||memcmp(p->parts[i].data,parts[i],(size_t)sizes[i]))return 0;return 1;}
 static int simple_path_bytes(cfx_instance_t*i,const uint8_t*s,uint64_t n,uint8_t***parts,uint64_t**sizes,uint64_t*count){*parts=NULL;*sizes=NULL;*count=0;uint64_t begin=0;for(uint64_t j=0;j<=n;j++)if(j==n||s[j]=='.'){if(j==begin)return 0;uint8_t*part=NULL;if(!copy_bytes(i,s+begin,j-begin,&part))return 0;if(path_add(i,parts,sizes,count,part,j-begin)!=CFX_STATUS_OK){mem_free(i,part);return 0;}begin=j+1;}return 1;}
-  static int edit_component(cfx_instance_t*i,const uint8_t*s,uint64_t n,uint8_t***parts,uint64_t**sizes,uint64_t*count,uint64_t*consumed){*parts=NULL;*sizes=NULL;*count=0;uint64_t p=0;for(;;){while(p<n&&(s[p]==' '||s[p]=='\t'))p++;uint64_t start=p;uint8_t*part=NULL;uint64_t size=0;if(p<n&&s[p]=='"'){p++;start=p;uint8_t*buf=NULL;uint64_t len=0,cap=0;while(p<n&&s[p]!='"'){if(s[p]=='\\'&&p+1<n){uint8_t e=s[++p];uint32_t r=0;if(e=='"'||e=='\\')r=e;else if(e=='b')r='\b';else if(e=='f')r='\f';else if(e=='n')r='\n';else if(e=='r')r='\r';else if(e=='t')r='\t';else if(e=='u'||e=='U'){uint64_t digits=e=='u'?4:8;if(p+digits>=n){mem_free(i,buf);return 0;}for(uint64_t j=1;j<=digits;j++){int h=hexval(s[p+j]);if(h<0){mem_free(i,buf);return 0;}r=(r<<4)|(uint32_t)h;}p+=digits;if(r>0x10ffff||(r>=0xd800&&r<=0xdfff)){mem_free(i,buf);return 0;}}else{mem_free(i,buf);return 0;}if(!append_utf8(i,&buf,&len,&cap,r)){mem_free(i,buf);return 0;}p++;continue;}uint64_t used;uint32_t r;if(!utf8_decode(s+p,n-p,&used,&r)){mem_free(i,buf);return 0;}if(!append_utf8(i,&buf,&len,&cap,r)){mem_free(i,buf);return 0;}p+=used;}if(p>=n){mem_free(i,buf);return 0;}p++;part=buf;size=len;}else{if(p>=n||!is_bare_start(s[p]))return 0;p++;while(p<n&&is_bare_char(s[p]))p++;size=p-start;if(!copy_bytes(i,s+start,size,&part))return 0;}if(path_add(i,parts,sizes,count,part,size)!=CFX_STATUS_OK){mem_free(i,part);free_path_parts(i,*parts,*sizes,*count);return 0;}while(p<n&&(s[p]==' '||s[p]=='\t'))p++;if(p<n&&s[p]=='.'){p++;continue;}*consumed=p;return 1;}}
+  static int edit_component(cfx_instance_t*i,const uint8_t*s,uint64_t n,uint8_t***parts,uint64_t**sizes,uint64_t*count,uint64_t*consumed){*parts=NULL;*sizes=NULL;*count=0;uint64_t p=0;for(;;){while(p<n&&(s[p]==' '||s[p]=='\t'))p++;uint64_t start=p;uint8_t*part=NULL;uint64_t size=0;if(p<n&&s[p]=='"'){p++;uint8_t*buf=NULL;uint64_t len=0,cap=0;while(p<n&&s[p]!='"'){if(s[p]=='\\'&&p+1<n){uint8_t e=s[++p];uint32_t r=0;if(e=='"'||e=='\\')r=e;else if(e=='b')r='\b';else if(e=='f')r='\f';else if(e=='n')r='\n';else if(e=='r')r='\r';else if(e=='t')r='\t';else if(e=='u'||e=='U'){uint64_t digits=e=='u'?4:8;if(p+digits>=n){mem_free(i,buf);return 0;}for(uint64_t j=1;j<=digits;j++){int h=hexval(s[p+j]);if(h<0){mem_free(i,buf);return 0;}r=(r<<4)|(uint32_t)h;}p+=digits;if(r>0x10ffff||(r>=0xd800&&r<=0xdfff)){mem_free(i,buf);return 0;}}else{mem_free(i,buf);return 0;}if(!append_utf8(i,&buf,&len,&cap,r)){mem_free(i,buf);return 0;}p++;continue;}uint64_t used;uint32_t r;if(!utf8_decode(s+p,n-p,&used,&r)){mem_free(i,buf);return 0;}if(!append_utf8(i,&buf,&len,&cap,r)){mem_free(i,buf);return 0;}p+=used;}if(p>=n){mem_free(i,buf);return 0;}p++;part=buf;size=len;}else{if(p>=n||!is_bare_start(s[p]))return 0;p++;while(p<n&&is_bare_char(s[p]))p++;size=p-start;if(!copy_bytes(i,s+start,size,&part))return 0;}if(path_add(i,parts,sizes,count,part,size)!=CFX_STATUS_OK){mem_free(i,part);free_path_parts(i,*parts,*sizes,*count);return 0;}while(p<n&&(s[p]==' '||s[p]=='\t'))p++;if(p<n&&s[p]=='.'){p++;continue;}*consumed=p;return 1;}}
   static cfx_entry *entry_for_public_path(cfx_document_t*d,const cfx_path_t*p){if(!d||!p||!p->count)return NULL;cfx_node*current=d->root;for(uint64_t i=0;i+1<p->count;i++){if(!current)return NULL;if(current->kind==CFX_VALUE_KIND_TABLE)current=table_lookup_node(current,p->parts[i].data,p->parts[i].size);else if(current->kind==CFX_VALUE_KIND_ARRAY){uint64_t index=0;if(!parse_array_index(p->parts[i].data,p->parts[i].size,&index)||index>=current->array.count)return NULL;current=current->array.items[index];}else return NULL;}return current&&current->kind==CFX_VALUE_KIND_TABLE?table_find_entry(current,p->parts[p->count-1].data,p->parts[p->count-1].size):NULL;}
   static uint64_t source_line_start(const cfx_document_t*d,uint64_t offset){if(offset>d->source_size)offset=d->source_size;while(offset>0&&d->source[offset-1]!='\n'&&d->source[offset-1]!='\r')offset--;return offset;}
   static uint64_t source_line_end(const cfx_document_t*d,uint64_t offset){uint64_t end=offset;while(end<d->source_size&&d->source[end]!='\n'&&d->source[end]!='\r')end++;if(end<d->source_size){if(d->source[end]=='\r'&&end+1<d->source_size&&d->source[end+1]=='\n')end+=2;else end++;}return end;}
@@ -2028,7 +2049,7 @@ static int simple_path_bytes(cfx_instance_t*i,const uint8_t*s,uint64_t n,uint8_t
     uint64_t suffix=path->count-count;
     for(uint64_t i=0;i<count;i++){
       if(path->parts[suffix+i].size!=sizes[i]||
-         memcmp(path->parts[suffix+i].data,parts[i],(size_t)sizes[i])){
+         (sizes[i] && memcmp(path->parts[suffix+i].data,parts[i],(size_t)sizes[i]))){
         free_path_parts(d->object.instance,parts,sizes,count);return CFX_STATUS_INVALID_ARGUMENT;
       }
     }

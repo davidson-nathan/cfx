@@ -1,0 +1,8 @@
+# Annex K replacement functions are optional and unavailable on many supported
+# platforms. Keep the analyzer's other checks and check unsafe API use with
+# bugprone-unsafe-functions.
+Checks: >-
+  -*,
+  clang-analyzer-*,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  bugprone-unsafe-functions

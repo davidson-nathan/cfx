@@ -42,7 +42,7 @@ func autoOutputName(name string) bool {
 
 func runMerge(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fail := func(status int, err error) int {
-		fmt.Fprintf(stderr, "cfx: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "cfx: %v\n", err)
 		return status
 	}
 	mode := config.ModeAuto

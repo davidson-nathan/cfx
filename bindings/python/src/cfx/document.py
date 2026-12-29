@@ -5,8 +5,9 @@ from __future__ import annotations
 import ctypes
 import os
 import threading
+from collections.abc import Sequence
 from ctypes import byref, c_char_p, c_uint8, c_uint32, c_uint64, c_void_p
-from typing import Any, List, Optional, Sequence, Union
+from typing import Any
 
 from . import _abi, _loader, _version
 from .errors import (
@@ -43,7 +44,7 @@ def _read_position(
     library: ctypes.CDLL,
     function: Any,
     error: c_void_p,
-) -> Optional[Position]:
+) -> Position | None:
     present = c_uint8()
     offset = c_uint64()
     line = c_uint64()
@@ -89,13 +90,13 @@ def _build_error(
     library: ctypes.CDLL,
     status: int,
     error: c_void_p,
-    filename: Optional[str] = None,
+    filename: str | None = None,
 ) -> CfxError:
     status_enum = _status(status)
     category = _fallback_category(status_enum)
     message = f"CFX operation failed with status {int(status)}"
-    position: Optional[Position] = None
-    first_position: Optional[Position] = None
+    position: Position | None = None
+    first_position: Position | None = None
     if error is not None and error.value:
         code = c_uint32()
         if library.cfx_error_code(error, byref(code)) == _abi.CFX_STATUS_OK:
@@ -123,7 +124,7 @@ def _check(
     library: ctypes.CDLL,
     status: int,
     error: c_void_p,
-    filename: Optional[str] = None,
+    filename: str | None = None,
 ) -> None:
     if status != _abi.CFX_STATUS_OK:
         raise _build_error(library, status, error, filename)
@@ -141,7 +142,7 @@ def _snapshot_value(library: ctypes.CDLL, handle: c_void_p) -> Value:
     if status != _abi.CFX_STATUS_OK:
         raise _build_error(library, status, c_void_p())
 
-    assertion: Optional[str] = None
+    assertion: str | None = None
     present = c_uint8()
     name = c_void_p()
     name_size = c_uint64()
@@ -332,8 +333,8 @@ def _create_path(
 
 
 def _create_options(
-    library: ctypes.CDLL, instance: c_void_p, limits: Optional[Limits]
-) -> Optional[c_void_p]:
+    library: ctypes.CDLL, instance: c_void_p, limits: Limits | None
+) -> c_void_p | None:
     if limits is None:
         return None
     dimensions = limits.dimension_items()
@@ -384,7 +385,7 @@ class _Core:
 
     def __init__(
         self,
-        library_path: Optional[str] = None,
+        library_path: str | None = None,
         requested_abi_version: int = _abi.CFX_ABI_VERSION,
     ) -> None:
         if (
@@ -444,12 +445,12 @@ def _parse_document(
     core: _Core,
     *,
     syntax: bool,
-    mode: Union[Mode, int, str],
-    data: Optional[bytes] = None,
-    filename: Optional[Union[str, os.PathLike[str]]] = None,
-    limits: Optional[Limits] = None,
+    mode: Mode | int | str,
+    data: bytes | None = None,
+    filename: str | os.PathLike[str] | None = None,
+    limits: Limits | None = None,
     owns_core: bool = False,
-) -> Union["Config", "SyntaxDocument"]:
+) -> Config | SyntaxDocument:
     resolved_mode = normalize_mode(mode)
     normalized_limits = _coerce_limits(limits)
     if data is None and filename is None:
@@ -511,7 +512,7 @@ class Config:
         handle: c_void_p,
         *,
         owns_core: bool = False,
-        filename: Optional[str] = None,
+        filename: str | None = None,
     ) -> None:
         self._core = core
         self._handle = handle
@@ -551,7 +552,7 @@ class Config:
             )
             return _snapshot_value(self._core.library, value)
 
-    def lookup(self, path: "str | Sequence[str]") -> Value:
+    def lookup(self, path: str | Sequence[str]) -> Value:
         components = normalize_path(path)
         with self._core.lock:
             self._ensure_open()
@@ -592,7 +593,7 @@ class Config:
         if self._owns_core:
             self._core.close()
 
-    def __enter__(self) -> "Config":
+    def __enter__(self) -> Config:  # noqa: PYI034
         return self
 
     def __exit__(self, *exc_info: object) -> None:
@@ -608,7 +609,7 @@ class SyntaxDocument:
         handle: c_void_p,
         *,
         owns_core: bool = False,
-        filename: Optional[str] = None,
+        filename: str | None = None,
     ) -> None:
         self._core = core
         self._handle = handle
@@ -666,7 +667,7 @@ class SyntaxDocument:
             )
             return _snapshot_value(self._core.library, value)
 
-    def lookup(self, path: "str | Sequence[str]") -> Value:
+    def lookup(self, path: str | Sequence[str]) -> Value:
         components = normalize_path(path)
         with self._core.lock:
             self._ensure_open()
@@ -707,12 +708,12 @@ class SyntaxDocument:
     def _edit(
         self,
         function: Any,
-        path: "str | Sequence[str]",
-        expected_revision: Optional[int],
+        path: str | Sequence[str],
+        expected_revision: int | None,
         *,
-        value: Optional[Value] = None,
-        index: Optional[int] = None,
-        assertion: Optional[str] = None,
+        value: Value | None = None,
+        index: int | None = None,
+        assertion: str | None = None,
     ) -> None:
         components = normalize_path(path)
         with self._core.lock:
@@ -726,7 +727,7 @@ class SyntaxDocument:
             ):
                 raise CfxArgumentError("expected_revision must be a uint64")
             target = _create_path(self._core.library, self._core.handle, components)
-            builder: Optional[c_void_p] = None
+            builder: c_void_p | None = None
             try:
                 if value is not None:
                     builder = _create_builder(
@@ -767,9 +768,9 @@ class SyntaxDocument:
 
     def replace_scalar(
         self,
-        path: "str | Sequence[str]",
+        path: str | Sequence[str],
         value: Value,
-        expected_revision: Optional[int] = None,
+        expected_revision: int | None = None,
     ) -> None:
         self._edit(
             self._core.library.cfx_syntax_document_replace_scalar,
@@ -780,9 +781,9 @@ class SyntaxDocument:
 
     def insert_assignment(
         self,
-        path: "str | Sequence[str]",
+        path: str | Sequence[str],
         value: Value,
-        expected_revision: Optional[int] = None,
+        expected_revision: int | None = None,
     ) -> None:
         self._edit(
             self._core.library.cfx_syntax_document_insert_assignment,
@@ -793,8 +794,8 @@ class SyntaxDocument:
 
     def remove_assignment(
         self,
-        path: "str | Sequence[str]",
-        expected_revision: Optional[int] = None,
+        path: str | Sequence[str],
+        expected_revision: int | None = None,
     ) -> None:
         self._edit(
             self._core.library.cfx_syntax_document_remove_assignment,
@@ -804,8 +805,8 @@ class SyntaxDocument:
 
     def create_section(
         self,
-        path: "str | Sequence[str]",
-        expected_revision: Optional[int] = None,
+        path: str | Sequence[str],
+        expected_revision: int | None = None,
     ) -> None:
         self._edit(
             self._core.library.cfx_syntax_document_create_section,
@@ -815,8 +816,8 @@ class SyntaxDocument:
 
     def remove_section(
         self,
-        path: "str | Sequence[str]",
-        expected_revision: Optional[int] = None,
+        path: str | Sequence[str],
+        expected_revision: int | None = None,
     ) -> None:
         self._edit(
             self._core.library.cfx_syntax_document_remove_section,
@@ -826,9 +827,9 @@ class SyntaxDocument:
 
     def append_array_element(
         self,
-        path: "str | Sequence[str]",
+        path: str | Sequence[str],
         value: Value,
-        expected_revision: Optional[int] = None,
+        expected_revision: int | None = None,
     ) -> None:
         self._edit(
             self._core.library.cfx_syntax_document_append_array_element,
@@ -839,9 +840,9 @@ class SyntaxDocument:
 
     def remove_array_element(
         self,
-        path: "str | Sequence[str]",
+        path: str | Sequence[str],
         index: int,
-        expected_revision: Optional[int] = None,
+        expected_revision: int | None = None,
     ) -> None:
         self._edit(
             self._core.library.cfx_syntax_document_remove_array_element,
@@ -852,9 +853,9 @@ class SyntaxDocument:
 
     def append_array_table_entry(
         self,
-        path: "str | Sequence[str]",
+        path: str | Sequence[str],
         value: Value,
-        expected_revision: Optional[int] = None,
+        expected_revision: int | None = None,
     ) -> None:
         self._edit(
             self._core.library.cfx_syntax_document_append_array_table_entry,
@@ -865,9 +866,9 @@ class SyntaxDocument:
 
     def remove_array_table_entry(
         self,
-        path: "str | Sequence[str]",
+        path: str | Sequence[str],
         index: int,
-        expected_revision: Optional[int] = None,
+        expected_revision: int | None = None,
     ) -> None:
         self._edit(
             self._core.library.cfx_syntax_document_remove_array_table_entry,
@@ -878,9 +879,9 @@ class SyntaxDocument:
 
     def set_assertion(
         self,
-        path: "str | Sequence[str]",
+        path: str | Sequence[str],
         name: str,
-        expected_revision: Optional[int] = None,
+        expected_revision: int | None = None,
     ) -> None:
         if not isinstance(name, str):
             raise CfxArgumentError("assertion name must be str")
@@ -893,8 +894,8 @@ class SyntaxDocument:
 
     def remove_assertion(
         self,
-        path: "str | Sequence[str]",
-        expected_revision: Optional[int] = None,
+        path: str | Sequence[str],
+        expected_revision: int | None = None,
     ) -> None:
         self._edit(
             self._core.library.cfx_syntax_document_remove_assertion,
@@ -914,7 +915,7 @@ class SyntaxDocument:
         if self._owns_core:
             self._core.close()
 
-    def __enter__(self) -> "SyntaxDocument":
+    def __enter__(self) -> Config:
         return self
 
     def __exit__(self, *exc_info: object) -> None:
@@ -928,7 +929,7 @@ class Instance:
         self,
         requested_abi_version: int = _abi.CFX_ABI_VERSION,
         *,
-        library_path: Optional[str] = None,
+        library_path: str | None = None,
     ) -> None:
         self._core = _Core(library_path, requested_abi_version)
 
@@ -946,9 +947,9 @@ class Instance:
 
     def parse_bytes(
         self,
-        data: Union[bytes, bytearray, memoryview, str],
-        mode: Union[Mode, int, str],
-        limits: Optional[Limits] = None,
+        data: bytes | bytearray | memoryview | str,
+        mode: Mode | int | str,
+        limits: Limits | None = None,
     ) -> Config:
         payload = data.encode("utf-8") if isinstance(data, str) else bytes(data)
         return _parse_document(
@@ -957,9 +958,9 @@ class Instance:
 
     def parse_syntax_bytes(
         self,
-        data: Union[bytes, bytearray, memoryview, str],
-        mode: Union[Mode, int, str],
-        limits: Optional[Limits] = None,
+        data: bytes | bytearray | memoryview | str,
+        mode: Mode | int | str,
+        limits: Limits | None = None,
     ) -> SyntaxDocument:
         payload = data.encode("utf-8") if isinstance(data, str) else bytes(data)
         return _parse_document(
@@ -968,9 +969,9 @@ class Instance:
 
     def parse_file(
         self,
-        filename: Union[str, os.PathLike[str]],
-        mode: Union[Mode, int, str] = Mode.AUTO,
-        limits: Optional[Limits] = None,
+        filename: str | os.PathLike[str],
+        mode: Mode | int | str = Mode.AUTO,
+        limits: Limits | None = None,
     ) -> Config:
         return _parse_document(
             self._core,
@@ -982,9 +983,9 @@ class Instance:
 
     def parse_syntax_file(
         self,
-        filename: Union[str, os.PathLike[str]],
-        mode: Union[Mode, int, str] = Mode.AUTO,
-        limits: Optional[Limits] = None,
+        filename: str | os.PathLike[str],
+        mode: Mode | int | str = Mode.AUTO,
+        limits: Limits | None = None,
     ) -> SyntaxDocument:
         return _parse_document(
             self._core,
@@ -997,7 +998,7 @@ class Instance:
     def close(self) -> None:
         self._core.close()
 
-    def __enter__(self) -> "Instance":
+    def __enter__(self) -> Config:
         return self
 
     def __exit__(self, *exc_info: object) -> None:
@@ -1007,13 +1008,13 @@ class Instance:
 def _standalone_parse(
     *,
     syntax: bool,
-    data: Optional[bytes],
-    filename: Optional[Union[str, os.PathLike[str]]],
-    mode: Union[Mode, int, str],
-    limits: Optional[Limits],
+    data: bytes | None,
+    filename: str | os.PathLike[str] | None,
+    mode: Mode | int | str,
+    limits: Limits | None,
     requested_abi_version: int,
-    library_path: Optional[str],
-) -> Union[Config, SyntaxDocument]:
+    library_path: str | None,
+) -> Config | SyntaxDocument:
     core = _Core(library_path, requested_abi_version)
     try:
         return _parse_document(
@@ -1031,12 +1032,12 @@ def _standalone_parse(
 
 
 def parse_bytes(
-    data: Union[bytes, bytearray, memoryview, str],
-    mode: Union[Mode, int, str],
-    limits: Optional[Limits] = None,
+    data: bytes | bytearray | memoryview | str,
+    mode: Mode | int | str,
+    limits: Limits | None = None,
     *,
     requested_abi_version: int = _abi.CFX_ABI_VERSION,
-    library_path: Optional[str] = None,
+    library_path: str | None = None,
 ) -> Config:
     payload = data.encode("utf-8") if isinstance(data, str) else bytes(data)
     return _standalone_parse(
@@ -1051,12 +1052,12 @@ def parse_bytes(
 
 
 def parse_syntax_bytes(
-    data: Union[bytes, bytearray, memoryview, str],
-    mode: Union[Mode, int, str],
-    limits: Optional[Limits] = None,
+    data: bytes | bytearray | memoryview | str,
+    mode: Mode | int | str,
+    limits: Limits | None = None,
     *,
     requested_abi_version: int = _abi.CFX_ABI_VERSION,
-    library_path: Optional[str] = None,
+    library_path: str | None = None,
 ) -> SyntaxDocument:
     payload = data.encode("utf-8") if isinstance(data, str) else bytes(data)
     return _standalone_parse(
@@ -1071,12 +1072,12 @@ def parse_syntax_bytes(
 
 
 def parse_file(
-    filename: Union[str, os.PathLike[str]],
-    mode: Union[Mode, int, str] = Mode.AUTO,
-    limits: Optional[Limits] = None,
+    filename: str | os.PathLike[str],
+    mode: Mode | int | str = Mode.AUTO,
+    limits: Limits | None = None,
     *,
     requested_abi_version: int = _abi.CFX_ABI_VERSION,
-    library_path: Optional[str] = None,
+    library_path: str | None = None,
 ) -> Config:
     return _standalone_parse(
         syntax=False,
@@ -1090,12 +1091,12 @@ def parse_file(
 
 
 def parse_syntax_file(
-    filename: Union[str, os.PathLike[str]],
-    mode: Union[Mode, int, str] = Mode.AUTO,
-    limits: Optional[Limits] = None,
+    filename: str | os.PathLike[str],
+    mode: Mode | int | str = Mode.AUTO,
+    limits: Limits | None = None,
     *,
     requested_abi_version: int = _abi.CFX_ABI_VERSION,
-    library_path: Optional[str] = None,
+    library_path: str | None = None,
 ) -> SyntaxDocument:
     return _standalone_parse(
         syntax=True,

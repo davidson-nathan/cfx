@@ -30,7 +30,7 @@ func runFmt(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	seen := map[string]bool{}
 	var limits []string
 	fail := func(err error) int {
-		fmt.Fprintf(stderr, "cfx: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "cfx: %v\n", err)
 		return 2
 	}
 	for i := 0; i < len(args); i++ {

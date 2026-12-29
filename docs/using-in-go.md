@@ -7,7 +7,13 @@ In your application directory, initialize a module with
 Then add CFX with Go modules:
 
 ```sh
-go get github.com/davidson-nathan/cfx/go@v0.2.0
+go get github.com/davidson-nathan/cfx/go
+```
+
+To update an existing dependency, run
+
+```sh
+go get github.com/davidson-nathan/cfx/go@latest
 ```
 
 Import `github.com/davidson-nathan/cfx/go` as package `cfx`. Save the

@@ -4,7 +4,7 @@ set -eu
 
 platform=${1:?Usage: prepare-file-type-assets.sh PLATFORM STAGING_PREFIX}
 prefix=${2:?Usage: prepare-file-type-assets.sh PLATFORM STAGING_PREFIX}
-root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 
 case "$platform" in
   Linux)
