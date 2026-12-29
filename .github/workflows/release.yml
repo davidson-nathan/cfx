@@ -3,8 +3,12 @@ name: Release
 on:
   workflow_dispatch:
     inputs:
+      recover:
+        description: Publish an existing unpublished tag. Select that tag as the workflow ref.
+        type: boolean
+        default: false
       version:
-        description: Preview only, with or without v (e.g. 0.2.0 or v0.2.0-rc.1)
+        description: Version with or without v
         required: true
         type: string
   push:
@@ -25,9 +29,10 @@ jobs:
       contents: read
       actions: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 200
     outputs:
-      fallback: ${{ steps.ci.outputs.fallback }}
+      source: ${{ steps.ci.outputs.source }}
+      reuse: ${{ steps.ci.outputs.reuse }}
       tag: ${{ steps.resolve.outputs.tag }}
       version: ${{ steps.resolve.outputs.version }}
     steps:
@@ -37,10 +42,17 @@ jobs:
           persist-credentials: false
       - id: resolve
         env:
+          RECOVER: ${{ inputs.recover }}
           PREVIEW: ${{ inputs.version }}
         run: |
           tag="$GITHUB_REF_NAME"
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+          if [[ "$RECOVER" == true ]]; then
+            [[ "$GITHUB_REF_TYPE" == tag && "v${PREVIEW#v}" == "$GITHUB_REF_NAME" ]] || {
+              echo "Select the matching release tag as the recovery ref." >&2
+              exit 1
+            }
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$RECOVER" != true ]]; then
             version="${PREVIEW#v}"
             tag="v$version"
             number='(0|[1-9][0-9]*)'
@@ -64,27 +76,29 @@ jobs:
         run: |
           python3 -B scripts/test-release-artifacts.py
           bash tools/test-versioning.sh
+      - name: Reject duplicate publication and mismatched tags
+        if: github.event_name == 'push' || inputs.recover
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$(git rev-parse "refs/tags/$GITHUB_REF_NAME^{commit}")" == "$GITHUB_SHA" ]]
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "$GITHUB_REF_NAME" <<< "$tags"; then
+            echo "Release already exists. Retry only the failed publishing job." >&2
+            exit 1
+          fi
       - name: Test CI selection rules
         run: python3 -B scripts/test-release-ci.py
       - name: Check trusted CI for this commit
         id: ci
         env:
+          RELEASE_TAG: ${{ steps.resolve.outputs.tag }}
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/check-release-ci.py
 
-  fallback-ci:
-    name: Recover Missing CI
-    needs: validate-release
-    if: needs.validate-release.outputs.fallback != 'none'
-    uses: ./.github/workflows/ci.yml
-
   build-packages:
     name: Build Packages · ${{ matrix.label }}
-    needs: [validate-release, fallback-ci]
-    if: >-
-      !cancelled() && needs.validate-release.result == 'success' &&
-      (needs.fallback-ci.result == 'success' ||
-       (needs.validate-release.outputs.fallback == 'none' && needs.fallback-ci.result == 'skipped'))
+    needs: validate-release
     env:
       CFX_VERSION_TAG: ${{ needs.validate-release.outputs.tag }}
       CFX_VERSION_COMMIT: ${{ github.sha }}
@@ -195,8 +209,10 @@ jobs:
           name: vsix-${{ matrix.vscode_target }}
           path: build/packages/vscode/
           if-no-files-found: error
+      - name: Build Python wheel
+        run: python -m pip wheel --no-deps ./bindings/python -w build/packages/python
       - name: Get matching Windows headers and import library
-        if: runner.os == 'Windows'
+        if: needs.validate-release.outputs.reuse != 'true' && runner.os == 'Windows'
         shell: pwsh
         run: |
           $headers = Join-Path $env:RUNNER_TEMP "node-headers"
@@ -205,15 +221,16 @@ jobs:
           node $gyp install --devdir=$headers --target=$version
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           "CFX_NODE_INCLUDE_DIR=$headers/$version/include/node" >> $env:GITHUB_ENV
-      - name: Build Python wheel and native Node module
+      - name: Build versioned native Node module
+        if: needs.validate-release.outputs.reuse != 'true'
         shell: bash
         run: |
-          python -m pip wheel --no-deps ./bindings/python -w build/packages/python
           node bindings/javascript/scripts/build-native.mjs --build-dir build/javascript/native
           platform=$(node -p "process.platform + '-' + process.arch")
           mkdir -p "build/node/modules/$platform"
           cp "$(find build/javascript/native -name cfx_napi.node -print -quit)" "build/node/modules/$platform/"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.validate-release.outputs.reuse != 'true'
         with:
           name: native-${{ matrix.os }}
           path: build/node/modules/
@@ -226,11 +243,7 @@ jobs:
 
   build-linux-sdks:
     name: Build Linux SDKs
-    needs: [validate-release, fallback-ci]
-    if: >-
-      !cancelled() && needs.validate-release.result == 'success' &&
-      (needs.fallback-ci.result == 'success' ||
-       (needs.validate-release.outputs.fallback == 'none' && needs.fallback-ci.result == 'skipped'))
+    needs: validate-release
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -334,6 +347,9 @@ jobs:
   assemble-packages:
     name: Assemble Release Packages
     needs: [validate-release, build-packages, build-linux-sdks]
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -349,7 +365,9 @@ jobs:
           cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: native-*
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.validate-release.outputs.reuse == 'true' && needs.validate-release.outputs.source || github.run_id }}
+          pattern: ${{ needs.validate-release.outputs.reuse == 'true' && format('native-{0}-*', needs.validate-release.outputs.tag) || 'native-*' }}
           path: bindings/javascript/prebuilds
           merge-multiple: true
       - name: Build and test browser WebAssembly
@@ -448,7 +466,7 @@ jobs:
 
   approve-release:
     name: Approve Release
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: (github.event_name == 'push' || inputs.recover) && github.ref_type == 'tag'
     needs: verify-installation
     environment:
       name: release-approval
@@ -599,3 +617,34 @@ jobs:
             }
           ' "$version"
           npm publish "$package" --access public --provenance --ignore-scripts
+
+  release-summary:
+    name: Release Summary
+    if: always()
+    needs: [verify-installation, approve-release, publish-github, publish-npm, publish-vscode]
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Check required results
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          PREVIEW: ${{ github.event_name == 'workflow_dispatch' && !inputs.recover }}
+          PRERELEASE: ${{ contains(github.ref_name, '-') }}
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import os
+
+          failed = []
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as report:
+              for job, data in json.loads(os.environ["RESULTS"]).items():
+                  preview = os.environ["PREVIEW"] == "true" and job != "verify-installation"
+                  excluded = job == "publish-vscode" and os.environ["PRERELEASE"] == "true"
+                  expected = "skipped" if preview or excluded else "success"
+                  actual = data["result"]
+                  print(f"- {job} — {actual} (expected {expected})", file=report)
+                  if actual != expected:
+                      failed.append(job)
+          if failed:
+              raise SystemExit("Unexpected release results for " + ", ".join(failed))
+          PYTHON

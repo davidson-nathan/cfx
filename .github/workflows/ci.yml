@@ -1,7 +1,6 @@
 name: CI
 
 on:
-  workflow_call:
   push:
     branches:
       - "**"
@@ -198,3 +197,45 @@ jobs:
       - name: Warn if aggregate report upload failed
         if: always() && steps.upload_report_1.outcome == 'failure' && steps.upload_report_2.outcome == 'failure' && steps.upload_report_3.outcome == 'failure'
         run: echo "::warning::Aggregate report upload failed after 3 attempts; see test results above."
+
+      # The C runtime embeds its version. Only reuse a build for this exact tag.
+      - name: Read release candidate version
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          tag=$(python scripts/check-release-ci.py --candidate-tag)
+          {
+            echo "CFX_VERSION_TAG=$tag"
+            echo "CFX_VERSION_COMMIT=$GITHUB_SHA"
+            echo "CFX_VERSION_DIRTY=0"
+          } >> "$GITHUB_ENV"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          node-version: "24"
+      - name: Get matching Windows headers and import library
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $headers = Join-Path $env:RUNNER_TEMP "node-headers"
+          $version = node -p "process.versions.node"
+          $gyp = Join-Path (Split-Path (Get-Command node).Source) "node_modules/npm/node_modules/node-gyp/bin/node-gyp.js"
+          node $gyp install --devdir=$headers --target=$version
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "CFX_NODE_INCLUDE_DIR=$headers/$version/include/node" >> $env:GITHUB_ENV
+      - name: Build versioned native Node module
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          node bindings/javascript/scripts/build-native.mjs --build-dir build/javascript/release-native
+          platform=$(node -p "process.platform + '-' + process.arch")
+          mkdir -p "build/node/modules/$platform"
+          cp "$(find build/javascript/release-native -name cfx_napi.node -print -quit)" "build/node/modules/$platform/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          overwrite: true
+          retention-days: 30
+          name: native-${{ env.CFX_VERSION_TAG }}-${{ matrix.os }}
+          path: build/node/modules/
+          if-no-files-found: error

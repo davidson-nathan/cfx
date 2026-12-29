@@ -1,9 +1,12 @@
-"""Select a successful main push for this exact commit, or request local CI."""
+"""Require successful main-branch CI for the exact release commit."""
 
 import json
 import os
+import re
 import subprocess
+import sys
 import time
+from pathlib import Path
 
 PLATFORMS = ("Linux x64", "Linux ARM64", "macOS x64", "macOS ARM64", "Windows x64")
 REQUIRED = {"Code Quality & Core Tests", *("Platform Tests · " + label for label in PLATFORMS)}
@@ -16,6 +19,14 @@ def api(path):
     ))
 
 
+def candidate_tag():
+    text = Path(__file__).resolve().parents[1].joinpath("CHANGELOG.md").read_text(encoding="utf-8")
+    match = re.search(r"^## \[(\d+\.\d+\.\d+)\]", text, re.MULTILINE)
+    if not match:
+        raise SystemExit("Missing stable changelog version")
+    return "v" + match[1]
+
+
 def select(sha):
     # Allow a simultaneous branch push and tag push to arrive in either order.
     query = f"workflows/ci.yml/runs?event=push&branch=main&head_sha={sha}&per_page=1"
@@ -26,36 +37,48 @@ def select(sha):
         if attempt < 3:
             time.sleep(10)
     if not runs:
-        return "full", None
+        raise SystemExit(f"No main push CI for {sha}. Run CI on main before retrying.")
 
     run = runs[0]
     run_id = run["id"]
-    print(f"Checking CI run {run_id} for {sha}", flush=True)
-    deadline = time.monotonic() + 3000
+    url = run["html_url"]
+    print(f"Checking {url} for {sha}", flush=True)
+    deadline = time.monotonic() + 180 * 60
     while run["status"] != "completed":
         if time.monotonic() >= deadline:
-            raise SystemExit("CI still pending after 50 minutes. Retry after it completes.")
-        time.sleep(20)
+            raise SystemExit(f"{url} still pending after 3 hours. Retry after it completes.")
+        time.sleep(60)
         run = api(f"runs/{run_id}")
 
     if (run["head_sha"], run["event"], run["head_branch"]) != (sha, "push", "main"):
         raise SystemExit("Unexpected CI run identity")
-    if run["conclusion"] == "cancelled":
-        return "full", None
     if run["conclusion"] != "success":
-        raise SystemExit(f"CI run {run_id} ended with {run['conclusion']}")
+        raise SystemExit(f"{url} ended with {run['conclusion']}. Rerun CI before retrying.")
 
     jobs = api(f"runs/{run_id}/jobs?per_page=100")["jobs"]
-    passed = {job["name"].split(" / ")[0] for job in jobs if job["conclusion"] == "success"}
+    passed = {job["name"] for job in jobs if job["conclusion"] == "success"}
     if missing := REQUIRED - passed:
-        print("Missing successful checks:", sorted(missing))
-        return "full", None
-    return "none", run_id
+        raise SystemExit(f"{url} missing successful checks {sorted(missing)}. Rerun CI.")
+
+    artifacts = api(f"runs/{run_id}/artifacts?per_page=100")["artifacts"]
+    available = {item["name"] for item in artifacts if not item["expired"]}
+    tag = os.environ["RELEASE_TAG"]
+    # A preview can request a different version from the one stamped by CI.
+    if tag != candidate_tag():
+        return run_id, False
+    runners = ("ubuntu-24.04", "ubuntu-24.04-arm", "macos-26-intel", "macos-26", "windows-2022")
+    required = {f"native-{tag}-{runner}" for runner in runners}
+    if missing := required - available:
+        raise SystemExit(f"{url} missing or expired artifacts {sorted(missing)}. Rerun all CI jobs.")
+    return run_id, True
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--candidate-tag"]:
+        print(candidate_tag())
+        sys.exit(0)
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    fallback, _ = select(sha)
-    print(f"CI fallback: {fallback}")
+    source, reuse = select(sha)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-        print(f"fallback={fallback}", file=output)
+        print(f"source={source}", file=output)
+        print(f"reuse={str(reuse).lower()}", file=output)
