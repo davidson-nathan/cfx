@@ -2,6 +2,35 @@
 
 Release notes for CFX are listed in reverse chronological order.
 
+## [0.2.0] — 2026-12-29
+
+### Added
+
+- Add Python and JavaScript/TypeScript bindings backed by the C ABI.
+- Add browser WebAssembly bindings with asynchronous initialization and byte-buffer parsing.
+- Add an explicit `@nathansan/cfx/wasm` entry point and browser module resolution.
+- Add unified `cfx` commands for querying, formatting, validation, semantic diff, merging, and assignment editing.
+- Add query fallback expressions, conditionals, lexical bindings, and string predicates.
+- Add VS Code navigation, semantic highlighting, quick fixes, renaming, and workspace validation.
+- Add configurable installation and uninstall workflows.
+- Add native benchmarks and cross-language test reporting.
+
+### Changed
+
+- Consolidate standalone `cfxq` tooling into `cfx` subcommands.
+- Update Go module paths and package metadata for the repository migration.
+- Expand SDK, wheel, npm, and VSIX packaging across supported platforms.
+- Include the WebAssembly bundle in npm releases and validate it in CI.
+- Package distribution-specific Linux SDK archives.
+- Improve native parsing, allocation, and query evaluation.
+
+### Fixed
+
+- Preserve type assertions during identity queries.
+- Correct Unicode diagnostic columns and enforce query work limits.
+- Preserve floating-point environments during Apple numeric conversion.
+- Protect existing executables during installation and removal.
+
 ## [0.1.0] — 2026-12-10
 
 ### Added
