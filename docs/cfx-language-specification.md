@@ -1,3 +1,8 @@
+---
+specification: CFX
+version: "0.2.0"
+---
+
 # CFX Language Specification
 
 CFX (Config Format eXtended) is a typed configuration language for `.cfx`

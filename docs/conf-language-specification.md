@@ -1,3 +1,8 @@
+---
+specification: CONF
+version: null
+---
+
 # CONF Language Specification
 
 CONF is a line-oriented configuration language for `.conf` files. A document

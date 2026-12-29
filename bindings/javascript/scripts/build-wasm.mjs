@@ -52,7 +52,7 @@ run("emcc", [
   "-sALLOW_TABLE_GROWTH=1",
   "-sMODULARIZE=1",
   "-sEXPORT_ES6=1",
-  "-sENVIRONMENT=web,worker,node",
+  "-sENVIRONMENT=web,worker",
   "-sEXPORTED_FUNCTIONS=['_malloc','_free','_napi_register_wasm_v1','_node_api_module_get_api_version_v1']",
   "-sEXPORTED_RUNTIME_METHODS=['emnapiInit']",
   "-o",

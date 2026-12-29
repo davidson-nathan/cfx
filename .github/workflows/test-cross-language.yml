@@ -14,6 +14,7 @@ permissions:
 jobs:
   test:
     name: Build and Test
+    timeout-minutes: 60
     runs-on: ${{ inputs.runner }}
     env:
       GOTOOLCHAIN: local

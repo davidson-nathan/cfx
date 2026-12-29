@@ -1,0 +1,60 @@
+"""Exercise release decisions without contacting GitHub."""
+
+import importlib.util
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location("gate", Path(__file__).with_name("check-release-ci.py"))
+gate = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gate)
+
+
+class ReleaseCI(unittest.TestCase):
+    def setUp(self):
+        self.run_data = dict(id=42, head_sha="abc", event="push", head_branch="main",
+                             status="completed", conclusion="success")
+        self.jobs = [dict(name=name, conclusion="success") for name in gate.REQUIRED]
+        self.responses = [{"workflow_runs": [self.run_data]}, {"jobs": self.jobs}]
+        self.api = patch.object(gate, "api", side_effect=lambda _: self.responses.pop(0))
+        self.api.start()
+        self.addCleanup(self.api.stop)
+        sleep = patch.object(gate.time, "sleep")
+        sleep.start()
+        self.addCleanup(sleep.stop)
+
+    def test_missing(self):
+        self.responses = [{"workflow_runs": []}] * 4
+        self.assertEqual(gate.select("abc"), ("full", None))
+
+    def test_incomplete_matrix(self):
+        self.jobs[0]["conclusion"] = "skipped"
+        self.assertEqual(gate.select("abc"), ("full", None))
+
+    def test_failure(self):
+        self.run_data["conclusion"] = "failure"
+        with self.assertRaises(SystemExit):
+            gate.select("abc")
+
+    def test_wrong_commit(self):
+        with self.assertRaises(SystemExit):
+            gate.select("other")
+
+    def test_cancelled(self):
+        self.run_data["conclusion"] = "cancelled"
+        self.assertEqual(gate.select("abc"), ("full", None))
+
+    def test_wait_for_success(self):
+        self.responses[0] = {"workflow_runs": [dict(self.run_data, status="in_progress")]}
+        self.responses.insert(1, self.run_data)
+        self.prepare_success()
+        self.assertEqual(gate.select("abc"), ("none", 42))
+
+    def prepare_success(self):
+        for job in self.jobs:
+            if "Cross-Language" in job["name"]:
+                job["name"] += " / Build and Test"
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,3 +1,8 @@
+---
+specification: INI
+version: null
+---
+
 # INI Language Specification
 
 This specification defines the INI dialect for `.ini` files. A document contains

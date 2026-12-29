@@ -1,18 +1,24 @@
-name: Cross-Language Tests
+name: CI
 
 on:
+  workflow_call:
   push:
     branches:
       - "**"
   pull_request:
 
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}-${{ github.workflow }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref_type == 'branch' }}
+
 permissions:
   contents: read
 
 jobs:
-  browser-wasm:
-    name: Browser WebAssembly bindings
+  browser-installer:
+    name: Code Quality & Core Tests
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,26 +36,25 @@ jobs:
           npm ci --prefix bindings/javascript --ignore-scripts --no-audit --no-fund
           npm --prefix bindings/javascript run build:wasm
           npm --prefix bindings/javascript run test:wasm
-  installer-assets:
-    name: Installer asset selection
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: sh tools/test-install-assets.sh
-  test:
-    name: ${{ matrix.name }}
+      - name: Verify installer asset selection
+        run: sh tools/test-install-assets.sh
+
+  cross-language:
+    name: Platform Tests · ${{ matrix.label }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: ubuntu-24.04
-            name: Ubuntu
-          - os: macos-26
-            name: macOS Apple silicon
+            label: Linux x64
+          - os: ubuntu-24.04-arm
+            label: Linux ARM64
           - os: macos-26-intel
-            name: macOS Intel
+            label: macOS x64
+          - os: macos-26
+            label: macOS ARM64
           - os: windows-2022
-            name: Windows
+            label: Windows x64
     uses: ./.github/workflows/test-cross-language.yml
     with:
       runner: ${{ matrix.os }}
