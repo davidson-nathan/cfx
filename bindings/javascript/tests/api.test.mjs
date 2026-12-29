@@ -334,8 +334,14 @@ test("the addon load error names every shipped native target", () => {
 });
 
 test("CommonJS declarations match the ESM declarations", () => {
-  const esm = readFileSync(join(packageRoot, "types", "index.d.ts"), "utf8");
-  const cjs = readFileSync(join(packageRoot, "types", "index.d.cts"), "utf8");
+  // Windows checkouts may use CRLF for declaration files.
+  const readDeclaration = (filename) =>
+    readFileSync(join(packageRoot, "types", filename), "utf8").replace(
+      /\r\n/g,
+      "\n",
+    );
+  const esm = readDeclaration("index.d.ts");
+  const cjs = readDeclaration("index.d.cts");
   const esmNamedApi = esm.replace(
     /\ndeclare const cfx:[\s\S]*?\nexport default cfx;\n?$/,
     "",
