@@ -2,6 +2,18 @@
 
 Release notes for CFX are listed in reverse chronological order.
 
+## [0.2.1] — 2026-12-30
+
+### Fixed
+
+- Bundle the matching native CFX executable in each platform-specific VS Code extension.
+- Verify VS Code package identity and executable architecture before Marketplace publication.
+- Verify npm tarball checksums before publication.
+
+### Security
+
+- Update the VS Code packaging dependency minimatch to 11.0.25 to address GHSA-p9q2-3w37-w9wr.
+
 ## [0.2.0] — 2026-12-29
 
 ### Fixed
