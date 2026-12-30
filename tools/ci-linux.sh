@@ -11,9 +11,9 @@ if [[ $(uname -s) != Linux ]]; then
 	exit 2
 fi
 
-VERSION=${CFX_CI_VERSION:-0.2.0}
+VERSION=${CFX_CI_VERSION:-0.2.1}
 if [[ ! $VERSION =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-	echo "CFX_CI_VERSION must be a numeric version such as 0.2.0" >&2
+	echo "CFX_CI_VERSION must be a numeric version such as 0.2.1" >&2
 	exit 2
 fi
 
@@ -100,7 +100,7 @@ cp "$addon" "$CI_DIR/node/modules/linux-x64/cfx_napi.node"
 
 step "Build and verify the Linux VS Code package"
 vsix="$CI_DIR/packages/vscode/linux-x64/cfx-$VERSION-linux-x64.vsix"
-pnpm --dir editors/vscode run package --target linux-x64 --out "$vsix"
+CFX_VSCODE_BINARY="$CI_DIR/staging/sdk/bin/cfx" pnpm --dir editors/vscode run package --target linux-x64 --out "$vsix"
 python3 tools/verify-vsix.py "$CI_DIR/packages" "$VERSION" "$CI_DIR/tests/unpacked-vsix"
 
 step "Build the Linux npm package"
@@ -125,7 +125,7 @@ PYTHONPATH="$python_site" python3 "$consumer/basic.py"
 (
 	cd "$consumer"
 	npm install --ignore-scripts --no-audit --no-fund \
-		"$CI_DIR/packages/npm/nathansan-cfx-$VERSION.tgz"
+		"$CI_DIR/packages/npm/cfx-npm-$VERSION.tgz"
 	node basic.mjs
 	node basic.cjs
 	compiler="$ROOT/bindings/javascript/node_modules/typescript/bin/tsc"

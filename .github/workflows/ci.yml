@@ -92,14 +92,14 @@ jobs:
       - name: Check native wheel platform
         shell: bash
         env:
-          CFX_VERSION_TAG: v0.2.0
+          CFX_VERSION_TAG: v0.2.1
           CFX_VERSION_COMMIT: ${{ github.sha }}
           CFX_VERSION_DIRTY: "0"
         run: |
           python -m pip wheel --no-deps ./bindings/python -w "$RUNNER_TEMP/wheels"
           python -m pip install --no-deps --target "$RUNNER_TEMP/wheel-test" "$RUNNER_TEMP"/wheels/*.whl
           if [[ "$RUNNER_OS" == macOS ]]; then
-            test -s "$RUNNER_TEMP"/wheels/cfx-0.2.0-py3-none-macosx_*_"$(uname -m)".whl
+            test -s "$RUNNER_TEMP"/wheels/cfx-0.2.1-py3-none-macosx_*_"$(uname -m)".whl
           fi
 
       - name: Install VS Code extension dependencies

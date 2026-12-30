@@ -81,7 +81,7 @@ Choose a language guide for setup and examples.
 | [C17](docs/using-in-c.md) | Install the [SDK](#native-sdk) and link `cfx::c` with CMake. |
 | [C++20](docs/using-in-cpp.md) | Install the [SDK](#native-sdk) and link `cfx::cpp` with CMake. |
 | [Go 1.21+](docs/using-in-go.md) | `go get github.com/davidson-nathan/cfx/go` |
-| [Rust 2021](docs/using-in-rust.md) | `cargo add cfx --git https://github.com/davidson-nathan/cfx.git --tag v0.2.0` |
+| [Rust 2021](docs/using-in-rust.md) | `cargo add cfx --git https://github.com/davidson-nathan/cfx.git --tag v0.2.1` |
 | [Python 3.9+](docs/using-in-python.md) | Install a wheel with `python -m pip install ./FILE.whl` or [build from Git](#python-from-git). |
 | [JavaScript / TypeScript](docs/using-in-javascript.md) (Node.js, Bun, Deno, browsers) | `npm install @nathansan/cfx` |
 
@@ -102,7 +102,7 @@ Use a virtual environment with Git, a POSIX shell, CMake 3.16 or later, and
 a C17 compiler. This command builds the C library locally.
 
 ```sh
-python -m pip install "cfx @ git+https://github.com/davidson-nathan/cfx.git@v0.2.0#subdirectory=bindings/python"
+python -m pip install "cfx @ git+https://github.com/davidson-nathan/cfx.git@v0.2.1#subdirectory=bindings/python"
 ```
 
 ### Native SDK

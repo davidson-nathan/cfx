@@ -5,7 +5,7 @@
 From your application directory, add the crate from GitHub:
 
 ```sh
-cargo add cfx --git https://github.com/davidson-nathan/cfx.git --tag v0.2.0
+cargo add cfx --git https://github.com/davidson-nathan/cfx.git --tag v0.2.1
 ```
 
 Save the [parsing example](#parse-configuration-from-memory) as `src/main.rs`

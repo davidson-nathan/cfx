@@ -6,7 +6,7 @@ export CARGO_TARGET_DIR := $(abspath $(BUILD_DIR))/rust
 CMAKE_CONFIG ?= Release
 PYTHON ?= python3
 NPM ?= npm
-CFX_CI_VERSION ?= 0.2.0
+CFX_CI_VERSION ?= 0.2.1
 VERBOSE ?= 0
 
 .DEFAULT_GOAL := help
@@ -104,11 +104,12 @@ version-e2e: ## Verify version metadata across language builds
 
 .PHONY: check-release
 check-release:
+	python3 -B scripts/test-marketplace.py
 	python3 -B scripts/test-release-ci.py
 	python3 -B scripts/test-release-artifacts.py
 	python3 -B scripts/check-vsce-oidc.py
 
-ci: check-release ## Run the Linux release CI simulation (CFX_CI_VERSION defaults to 0.2.0)
+ci: check-release ## Run the Linux release CI simulation (CFX_CI_VERSION defaults to 0.2.1)
 	CFX_CI_VERSION="$(CFX_CI_VERSION)" bash tools/ci-linux.sh
 
 npm: build-javascript ## Build the JavaScript package's native addon

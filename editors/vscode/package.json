@@ -2,7 +2,7 @@
   "name": "cfx",
   "displayName": "CFX",
   "description": "Edit, validate, format, compare, and manage Config Format eXtended (CFX) files in Visual Studio Code.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "nathansan",
   "license": "Apache-2.0",
   "repository": {

@@ -184,16 +184,22 @@ jobs:
         with:
           node-version: "24"
       - name: Install VS Code packaging dependencies
+        if: matrix.asset != ''
         run: |
           npm install --global pnpm@12.29.0
           pnpm --dir editors/vscode install --frozen-lockfile
       - name: Build and package the native VS Code target
+        if: matrix.asset != ''
         shell: bash
         env:
           CFX_VERSION_DISTANCE: "0"
           VSCODE_TARGET: ${{ matrix.vscode_target }}
-        run: pnpm --dir editors/vscode run package --target "$VSCODE_TARGET"
+        run: |
+          export CFX_VSCODE_BINARY="$PWD/build/staging/sdk/bin/cfx"
+          if [[ "$RUNNER_OS" == Windows ]]; then CFX_VSCODE_BINARY="$(cygpath -w "$CFX_VSCODE_BINARY.exe")"; fi
+          pnpm --dir editors/vscode run package --target "$VSCODE_TARGET"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.asset != ''
         with:
           name: vsix-${{ matrix.vscode_target }}
           path: build/packages/vscode/
@@ -333,6 +339,31 @@ jobs:
           path: build/packages/sdk/*.tar.gz
           if-no-files-found: error
 
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "24"
+      - name: Extract Ubuntu CLI for the Linux x64 extension
+        run: |
+          mkdir -p build/staging/sdk
+          tar -xzf build/packages/sdk/cfx-ubuntu-x86_64.tar.gz -C build/staging/sdk ./bin/cfx
+      - name: Install VS Code packaging dependencies
+        run: |
+          npm install --global pnpm@12.29.0
+          pnpm --dir editors/vscode install --frozen-lockfile
+      - name: Build and package the native VS Code target
+        shell: bash
+        env:
+          CFX_VERSION_DISTANCE: "0"
+          VSCODE_TARGET: linux-x64
+        run: |
+          export CFX_VSCODE_BINARY="$PWD/build/staging/sdk/bin/cfx"
+          pnpm --dir editors/vscode run package --target "$VSCODE_TARGET"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vsix-linux-x64
+          path: build/packages/vscode/
+          if-no-files-found: error
+
   assemble-verify:
     name: Assemble and Verify Release
     needs: [validate-release, build-packages, build-linux-sdks]
@@ -380,11 +411,13 @@ jobs:
           pattern: vsix-*
           path: build/packages/vscode
           merge-multiple: true
+      - name: Verify all native extension targets
+        run: python3 -B scripts/marketplace.py verify cfx "${{ needs.validate-release.outputs.version }}" build/packages/vscode
       - name: Record npm package checksum
         working-directory: build/packages/npm
         run: |
           echo '### npm package SHA-256' >> "$GITHUB_STEP_SUMMARY"
-          sha256sum -- *.tgz >> "$GITHUB_STEP_SUMMARY"
+          sha256sum -- *.tgz | tee SHA256SUMS.npm >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cfx-packages
@@ -488,6 +521,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          (cd cfx-packages/npm && sha256sum --check --strict SHA256SUMS.npm)
           mkdir -p release-assets
           find . -path ./release-assets -prune -o -type f \( -name '*.tar.gz' -o -name '*.zip' -o -name '*.whl' -o -name '*.tgz' -o -name '*.vsix' \) \
             -exec cp '{}' release-assets/ \;
@@ -498,7 +532,7 @@ jobs:
             cfx-ubuntu-x86_64.tar.gz cfx-ubuntu-arm64.tar.gz
             cfx-debian-x86_64.tar.gz cfx-fedora-x86_64.tar.gz
             cfx-macos-x86_64.tar.gz cfx-macos-arm64.tar.gz
-            cfx-windows-x86_64.zip "nathansan-cfx-$version.tgz"
+            cfx-windows-x86_64.zip "cfx-npm-$version.tgz"
           )
           for target in linux-x64 linux-arm64 darwin-x64 darwin-arm64 win32-x64; do
             required+=("cfx-$version-$target.vsix")
@@ -542,7 +576,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: editors/vscode
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
@@ -554,10 +587,8 @@ jobs:
         run: |
           npm install --global pnpm@12.29.0
           pnpm install --frozen-lockfile
-          for target in linux-x64 linux-arm64 darwin-x64 darwin-arm64 win32-x64; do
-            package="../../dist/vscode/$target/cfx-${GITHUB_REF_NAME#v}-$target.vsix"
-            ./node_modules/.bin/vsce publish --oidc --skip-duplicate --packagePath "$package"
-          done
+      - name: Publish and verify every Marketplace target
+        run: python3 -B scripts/marketplace.py publish cfx "${GITHUB_REF_NAME#v}" dist/vscode
 
   publish-npm:
     name: Publish npm
@@ -581,7 +612,8 @@ jobs:
       - name: Publish verified tarball to npm with provenance
         run: |
           version="${GITHUB_REF_NAME#v}"
-          package="dist/npm/nathansan-cfx-$version.tgz"
+          (cd dist/npm && sha256sum --check --strict SHA256SUMS.npm)
+          package="dist/npm/cfx-npm-$version.tgz"
           tar -xOf "$package" package/package.json | node -e '
             const manifest = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
             if (manifest.name !== "@nathansan/cfx" || manifest.version !== process.argv[1]) {

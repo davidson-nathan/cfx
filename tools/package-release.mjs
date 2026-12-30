@@ -1,5 +1,5 @@
 // Assemble a publishable copy without changing the development manifests.
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { renameSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 
@@ -80,3 +80,4 @@ cpSync("LICENSE", stage + "/LICENSE");
 cpSync(js + "/README.md", stage + "/README.md");
 execFileSync("npm", ["pack", "--ignore-scripts", "--pack-destination", output],
              { cwd: stage, stdio: "inherit" });
+renameSync(resolve(output, `nathansan-cfx-${version}.tgz`), resolve(output, `cfx-npm-${version}.tgz`));

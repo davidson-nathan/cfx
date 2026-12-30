@@ -60,17 +60,21 @@ try {
   writeFileSync(resolve(stage, "package.json"), JSON.stringify(manifest, null, 2) + "\n");
   const binary = resolve(stage, "bin", platform.executable);
   mkdirSync(dirname(binary));
-  // Supply the generated version through a Go overlay so packaging never
-  // overwrites an existing generated file in the checkout.
-  const generated = resolve(work, "version_generated.go");
-  writeFileSync(generated, `//go:build cfx_version_generated\n\npackage cfx\n\nfunc Version() string { return ${JSON.stringify(version)} }\n`);
-  const overlay = resolve(work, "overlay.json");
-  writeFileSync(overlay, JSON.stringify({ Replace: { [resolve(root, "go/version_generated.go")]: generated } }));
-  execFileSync("go", ["build", "-overlay", overlay, "-trimpath", "-tags", "cfx_version_generated",
-    "-ldflags=-s -w", "-o", binary, "./cmd/cfx"], {
-    cwd: root, stdio: "inherit",
-    env: { ...versionEnv, CGO_ENABLED: "0", GOOS: platform.goos, GOARCH: platform.goarch },
-  });
+  if (process.env.CFX_VSCODE_BINARY) {
+    cpSync(process.env.CFX_VSCODE_BINARY, binary);
+  } else {
+    // Supply the generated version through a Go overlay so packaging never
+    // overwrites an existing generated file in the checkout.
+    const generated = resolve(work, "version_generated.go");
+    writeFileSync(generated, `//go:build cfx_version_generated\n\npackage cfx\n\nfunc Version() string { return ${JSON.stringify(version)} }\n`);
+    const overlay = resolve(work, "overlay.json");
+    writeFileSync(overlay, JSON.stringify({ Replace: { [resolve(root, "go/version_generated.go")]: generated } }));
+    execFileSync("go", ["build", "-overlay", overlay, "-trimpath", "-tags", "cfx_version_generated",
+      "-ldflags=-s -w", "-o", binary, "./cmd/cfx"], {
+      cwd: root, stdio: "inherit",
+      env: { ...versionEnv, CGO_ENABLED: "0", GOOS: platform.goos, GOARCH: platform.goarch },
+    });
+  }
   chmodSync(binary, 0o755);
   // Release builds run on matching hosts, where the bundled CLI can be exercised.
   if (target === `${process.platform}-${process.arch}`) {

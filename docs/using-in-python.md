@@ -19,7 +19,7 @@ Building from Git requires Git, a POSIX shell (`sh`), CMake 3.16 or later,
 and a C17 compiler.
 
 ```sh
-python -m pip install "cfx @ git+https://github.com/davidson-nathan/cfx.git@v0.2.0#subdirectory=bindings/python"
+python -m pip install "cfx @ git+https://github.com/davidson-nathan/cfx.git@v0.2.1#subdirectory=bindings/python"
 ```
 
 Both installation methods include the native runtime required by the package.
