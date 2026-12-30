@@ -4,6 +4,11 @@ Release notes for CFX are listed in reverse chronological order.
 
 ## [0.2.0] — 2026-12-29
 
+### Fixed
+
+- Build architecture-specific macOS Python wheels and verify the complete release inventory.
+- Check VS Code Marketplace OIDC compatibility before publishing.
+
 ### Added
 
 - Add Python and JavaScript/TypeScript bindings backed by the C ABI.
