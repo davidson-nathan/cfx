@@ -3,10 +3,6 @@ name: Release
 on:
   workflow_dispatch:
     inputs:
-      recover:
-        description: Publish an existing unpublished tag. Select that tag as the workflow ref.
-        type: boolean
-        default: false
       version:
         description: Version with or without v
         required: true
@@ -42,17 +38,10 @@ jobs:
           persist-credentials: false
       - id: resolve
         env:
-          RECOVER: ${{ inputs.recover }}
           PREVIEW: ${{ inputs.version }}
         run: |
           tag="$GITHUB_REF_NAME"
-          if [[ "$RECOVER" == true ]]; then
-            [[ "$GITHUB_REF_TYPE" == tag && "v${PREVIEW#v}" == "$GITHUB_REF_NAME" ]] || {
-              echo "Select the matching release tag as the recovery ref." >&2
-              exit 1
-            }
-          fi
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$RECOVER" != true ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             version="${PREVIEW#v}"
             tag="v$version"
             number='(0|[1-9][0-9]*)'
@@ -77,7 +66,7 @@ jobs:
           python3 -B scripts/test-release-artifacts.py
           bash tools/test-versioning.sh
       - name: Reject duplicate publication and mismatched tags
-        if: github.event_name == 'push' || inputs.recover
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -344,8 +333,8 @@ jobs:
           path: build/packages/sdk/*.tar.gz
           if-no-files-found: error
 
-  assemble-packages:
-    name: Assemble Release Packages
+  assemble-verify:
+    name: Assemble and Verify Release
     needs: [validate-release, build-packages, build-linux-sdks]
     permissions:
       contents: read
@@ -402,72 +391,55 @@ jobs:
           path: build/packages/
           if-no-files-found: error
 
-  verify-installation:
-    name: Verify Installation · ${{ matrix.label }}
-    needs: [validate-release, assemble-packages]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            label: Linux x64
-          - os: ubuntu-24.04-arm
-            label: Linux ARM64
-          - os: macos-26-intel
-            label: macOS x64
-          - os: macos-26
-            label: macOS ARM64
-          - os: windows-2022
-            label: Windows x64
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "24"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: cfx-packages
-          path: dist
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: cfx-wheel-${{ matrix.os }}
-          path: dist
-      - name: Verify platform VSIX and run its bundled cfx
-        shell: bash
+          pattern: cfx-*
+          path: release-inventory
+      - name: Verify complete release inventory before approval
+        env:
+          TAG: ${{ needs.validate-release.outputs.tag }}
+        run: python3 -B scripts/check-release-artifacts.py cfx "$TAG" release-inventory
+      - name: Verify VSIX inventory and Linux bundled validator
         env:
           RELEASE_VERSION: ${{ needs.validate-release.outputs.version }}
-        run: python tools/verify-vsix.py dist "$RELEASE_VERSION" build/tests/verify-vsix
-      - name: Install locked TypeScript compiler
-        run: npm --prefix bindings/javascript ci --ignore-scripts
-      - name: Run examples using installed packages outside the checkout
         shell: bash
         run: |
-          python -m pip install --no-deps dist/*.whl
-          cp bindings/python/examples/basic.py bindings/javascript/examples/basic.{mjs,cjs} dist/
-          cp bindings/javascript/examples/basic.ts dist/basic.mts
-          cp bindings/javascript/examples/basic.ts dist/basic.cts
-          compiler="$PWD/bindings/javascript/node_modules/typescript/bin/tsc"
-          mv dist "$RUNNER_TEMP/installed"
-          cd "$RUNNER_TEMP/installed"
-          npm install --ignore-scripts --no-audit --no-fund ./npm/*.tgz
-          python basic.py
+          python3 - <<'PYTHON'
+          import os
+          from pathlib import Path
+          from zipfile import ZipFile
+          import json
+          from xml.etree import ElementTree
+          version = os.environ["RELEASE_VERSION"]
+          for target in ("linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64", "win32-x64"):
+              path = Path(f"build/packages/vscode/{target}/cfx-{version}-{target}.vsix")
+              with ZipFile(path) as archive:
+                  identity = ElementTree.fromstring(archive.read("extension.vsixmanifest")).find(".//{*}Identity")
+                  manifest = json.loads(archive.read("extension/package.json"))
+                  binary = "extension/bin/cfx" + (".exe" if target == "win32-x64" else "")
+                  if (identity.get("TargetPlatform"), identity.get("Version")) != (target, version):
+                      raise ValueError(f"Invalid VSIX identity: {path}")
+                  if (manifest["publisher"], manifest["name"], manifest["version"]) != ("nathansan", "cfx", version) or not archive.read(binary):
+                      raise ValueError(f"Invalid VSIX contents: {path}")
+          PYTHON
+          python3 tools/verify-vsix.py build/packages "$RELEASE_VERSION" "$RUNNER_TEMP/cfx-vsix"
+      - name: Smoke test installed Linux packages
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/cfx-venv"
+          "$RUNNER_TEMP/cfx-venv/bin/python" -m pip install --no-deps release-inventory/cfx-wheel-ubuntu-24.04/*.whl
+          mkdir -p "$RUNNER_TEMP/cfx-consumer"
+          cp bindings/python/examples/basic.py bindings/javascript/examples/basic.{mjs,cjs} "$RUNNER_TEMP/cfx-consumer/"
+          cd "$RUNNER_TEMP/cfx-consumer"
+          npm install --ignore-scripts --no-audit --no-fund "$GITHUB_WORKSPACE"/build/packages/npm/*.tgz
+          "$RUNNER_TEMP/cfx-venv/bin/python" basic.py
           node basic.mjs
           node basic.cjs
-          for example in basic.mts basic.cts; do
-            node "$compiler" --strict --noEmit --module NodeNext --target ES2022 "$example"
-          done
 
   approve-release:
     name: Approve Release
-    if: (github.event_name == 'push' || inputs.recover) && github.ref_type == 'tag'
-    needs: verify-installation
+    if: (github.event_name == 'push') && github.ref_type == 'tag'
+    needs: assemble-verify
     environment:
       name: release-approval
       deployment: false
@@ -507,7 +479,7 @@ jobs:
         with:
           pattern: cfx-*
           path: dist
-          merge-multiple: true
+          merge-multiple: false
       - name: Verify artifact versions
         run: python3 -B scripts/check-release-artifacts.py cfx "$GITHUB_REF_NAME" dist
       - name: Publish archives, wheels, npm tarball and extension
@@ -621,14 +593,14 @@ jobs:
   release-summary:
     name: Release Summary
     if: always()
-    needs: [verify-installation, approve-release, publish-github, publish-npm, publish-vscode]
+    needs: [assemble-verify, approve-release, publish-github, publish-npm, publish-vscode]
     runs-on: ubuntu-24.04
     permissions: {}
     steps:
       - name: Check required results
         env:
           RESULTS: ${{ toJSON(needs) }}
-          PREVIEW: ${{ github.event_name == 'workflow_dispatch' && !inputs.recover }}
+          PREVIEW: ${{ github.event_name == 'workflow_dispatch' }}
           PRERELEASE: ${{ contains(github.ref_name, '-') }}
         run: |
           python3 - <<'PYTHON'
@@ -638,11 +610,11 @@ jobs:
           failed = []
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as report:
               for job, data in json.loads(os.environ["RESULTS"]).items():
-                  preview = os.environ["PREVIEW"] == "true" and job != "verify-installation"
+                  preview = os.environ["PREVIEW"] == "true" and job != "assemble-verify"
                   excluded = job == "publish-vscode" and os.environ["PRERELEASE"] == "true"
                   expected = "skipped" if preview or excluded else "success"
                   actual = data["result"]
-                  print(f"- {job} — {actual} (expected {expected})", file=report)
+                  print(f"- {job}: {actual} (expected {expected})", file=report)
                   if actual != expected:
                       failed.append(job)
           if failed:

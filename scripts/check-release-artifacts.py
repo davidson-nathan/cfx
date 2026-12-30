@@ -37,6 +37,19 @@ def npm_manifest(path):
             raise ValueError(f"{path}: missing package metadata")
         return json.load(member)
 
+def check_wheels(files, version):
+    wheels = [p for p in files if p.suffix == ".whl"]
+    prefix = f"cfx-{python_version(version)}-py3-none-"
+    platforms = ("linux_x86_64", "linux_aarch64", r"macosx_\d+_\d+_x86_64",
+                 r"macosx_\d+_\d+_arm64", "win_amd64")
+    for platform in platforms:
+        pattern = re.escape(prefix) + platform + r"\.whl"
+        if sum(bool(re.fullmatch(pattern, p.name)) for p in wheels) != 1:
+            raise ValueError(f"Expected one wheel for {platform}, found {[p.name for p in wheels]}")
+    if len(wheels) != len(platforms):
+        raise ValueError(f"Unexpected wheels: {wheels}")
+    return wheels
+
 def verify(project, tag, directory):
     version = version_from_tag(tag)
     files = [p for p in directory.rglob("*") if p.is_file()]
@@ -95,9 +108,7 @@ def verify(project, tag, directory):
         if seen != TARGETS:
             raise ValueError(f"Missing VSIX targets: {sorted(TARGETS - seen)}")
     if project == "cfx":
-        wheels = [p for p in files if p.suffix == ".whl"]
-        if len(wheels) != 5:
-            raise ValueError(f"Expected five wheels, found {len(wheels)}")
+        wheels = check_wheels(files, version)
         for path in wheels:
             with zipfile.ZipFile(path) as archive:
                 entries = [n for n in archive.namelist() if n.endswith(".dist-info/METADATA")]

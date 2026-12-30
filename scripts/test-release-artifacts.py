@@ -13,6 +13,17 @@ verifier = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(verifier)
 
 class VersionTests(unittest.TestCase):
+    def test_wheel_inventory(self):
+        platforms = ["linux_x86_64", "linux_aarch64", "macosx_26_0_x86_64",
+                     "macosx_26_0_arm64", "win_amd64"]
+        wheels = [Path(f"cfx-0.2.0-py3-none-{platform}.whl") for platform in platforms]
+        verifier.check_wheels(wheels, "0.2.0")
+        universal = Path("cfx-0.2.0-py3-none-macosx_26_0_universal2.whl")
+        for invalid in (wheels[:2] + [universal, wheels[-1]], wheels[:-1],
+                        wheels[:3] + [wheels[2], wheels[-1]], wheels + [universal]):
+            with self.assertRaises(ValueError):
+                verifier.check_wheels(invalid, "0.2.0")
+
     def test_tags(self):
         for tag in ("v0.2.0", "v1.2.3-rc.1"):
             self.assertEqual(verifier.version_from_tag(tag), tag[1:])

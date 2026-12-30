@@ -1,5 +1,7 @@
 """Build a platform wheel from the monorepo's C library for ctypes."""
 import os
+import platform
+import sys
 import re
 import subprocess
 from pathlib import Path
@@ -38,6 +40,11 @@ class NativeBuild(build_py):
                      {"libcfx.so", "libcfx.dylib", "cfx.dll", "libcfx.dll"}]
         if len(libraries) != 1:
             raise RuntimeError(f"Expected one CFX library, found {libraries}")
+        if sys.platform == "darwin":
+            arch = platform.machine()
+            actual = subprocess.check_output(["lipo", "-archs", str(libraries[0])], text=True).strip()
+            if actual != arch or arch not in ("arm64", "x86_64"):
+                raise RuntimeError(f"Expected native {arch} library, got {actual}")
         target = package / "_native"
         target.mkdir(exist_ok=True)
         self.copy_file(str(libraries[0]), str(target))
@@ -50,7 +57,12 @@ class NativeWheel(bdist_wheel):
         self.root_is_pure = False
 
     def get_tag(self):
-        return "py3", "none", super().get_tag()[2]
+        tag = super().get_tag()[2]
+        if sys.platform == "darwin":
+            # Python may be universal2, but CMake builds a single native library.
+            arch = platform.machine()
+            tag = re.sub(r"_(universal2|arm64|x86_64)$", "_" + arch, tag)
+        return "py3", "none", tag
 
 
 metadata = ROOT / "build/python/metadata"
