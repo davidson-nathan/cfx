@@ -1,9 +1,9 @@
 """Build a platform wheel from the monorepo's C library for ctypes."""
 import os
 import platform
-import sys
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 from setuptools import setup
